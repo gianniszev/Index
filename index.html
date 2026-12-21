@@ -87,6 +87,19 @@
   #upZone { display: none; position: fixed; top: 10px; left: 14px; right: 14px; z-index: 48; padding: 16px; border: 2px dashed #3b5bdb; border-radius: 10px; text-align: center; color: #3b5bdb; font-size: 15px; background: rgba(255,255,255,.95); box-shadow: 0 4px 16px rgba(0,0,0,.15); }
   #upZone.show { display: block; }
   @media (prefers-color-scheme: dark) { #dropLine { background: #7c95ff; } .dropInto { outline-color: #7c95ff; } #upZone { border-color: #7c95ff; color: #7c95ff; background: rgba(28,28,30,.95); } }
+  /* Αρχεία */
+  #files:not(:empty) { margin-bottom: 14px; }
+  .file { display: flex; align-items: center; gap: 12px; background: white; border-radius: 10px; padding: 8px 4px 8px 10px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.1); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; cursor: pointer; }
+  .file .th { width: 46px; height: 46px; flex: none; border-radius: 8px; object-fit: cover; background: #eef1ff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: #c92a2a; }
+  .file .th.pdf { background: #ffe9e9; }
+  .file .info { flex: 1; min-width: 0; }
+  .file .nm { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file .sz { font-size: 12px; color: #888; margin-top: 2px; }
+  #viewer { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.94); display: none; align-items: center; justify-content: center; }
+  #viewer.open { display: flex; }
+  #viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  #viewer .x { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 40px; height: 40px; border-radius: 20px; border: none; background: rgba(255,255,255,.18); color: white; font-size: 20px; }
+  @media (prefers-color-scheme: dark) { .file { background: #1c1c1e; box-shadow: none; } .file .th { background: #2a2d3e; } .file .th.pdf { background: #3a2224; color: #ff6b6b; } .file .sz { color: #98989f; } }
   #ptr { height: 0; overflow: hidden; text-align: center; color: #3b5bdb; font-size: 14px; line-height: 40px; transition: height .2s; }
 </style>
 </head>
@@ -110,7 +123,9 @@
   </div>
   <div id="upZone" data-dnd="up"></div>
   <div id="subs"></div>
+  <div id="files"></div>
   <div id="notes"></div>
+  <input type="file" id="upl" accept="application/pdf,image/*" multiple style="display:none" onchange="uploadFiles(this)">
   <div id="empty" style="display:none">Δεν υπάρχει κανένας φάκελος ακόμα.<br><br><button class="add" onclick="addFolder(null)">+ Νέος φάκελος</button></div>
   <div class="tools">
     <button onclick="exportData()">Αντίγραφο ασφαλείας</button>
@@ -120,6 +135,7 @@
 </div>
 <div id="ctxShade"></div>
 <div id="ctx"></div>
+<div id="viewer" onclick="if (event.target === this) closeViewer()"><button class="x" onclick="closeViewer()">✕</button><img alt=""></div>
 <script>
 const SUPABASE_URL = 'https://qhsauhjivgozpavufiak.supabase.co/';
 const SUPABASE_KEY = 'sb_publishable_Aove7h6ba35_Cyy2xgXZ3w_5KSdZJKF';
@@ -137,6 +153,9 @@ const db = window.supabase ? supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
 const cached = JSON.parse(localStorage.getItem('cache_v2') || 'null');
 let folders = cached ? cached.folders : [];   // {id, parent_id, name, created_at}
 let notes = cached ? cached.notes : [];       // {id, folder_id, title, body, created_at, updated_at}
+let files = cached ? (cached.files || []) : []; // {id, folder_id, name, path, mime, size, thumb, sort, created_at}
+const BUCKET = 'attachments'; // χώρος αρχείων στο Supabase Storage
+let uploading = 0;
 let outbox = JSON.parse(localStorage.getItem('outbox') || '[]'); // {t: πίνακας, op, id, data}
 let currentId = localStorage.getItem('currentFolder');
 let expanded = new Set(JSON.parse(localStorage.getItem('expanded') || '[]'));
@@ -146,11 +165,11 @@ let lastJSON = '';
 let loadedOnce = !!cached;
  
 function setStatus(t) { document.getElementById('status').textContent = t; }
-function busy() { return outbox.length > 0 || inflight > 0; }
+function busy() { return outbox.length > 0 || inflight > 0 || uploading > 0; }
 function uuid() { return crypto.randomUUID(); }
 function saveLocal() {
   try {
-    localStorage.setItem('cache_v2', JSON.stringify({ folders, notes }));
+    localStorage.setItem('cache_v2', JSON.stringify({ folders, notes, files }));
     localStorage.setItem('outbox', JSON.stringify(outbox));
   } catch (e) { console.error(e); setStatus('Γέμισε η μνήμη του κινητού'); }
 }
@@ -191,11 +210,17 @@ async function flush() {
     while (outbox.length) {
       const o = outbox[0];
       o.sent = true; inflight++; updateStatus();
-      const q = db.from(o.t);
-      const { error, status } = await (
-        o.op === 'insert' || o.op === 'upsert' ? q.upsert(o.data) :
-        o.op === 'update' ? q.update(o.data).eq('id', o.id) :
-        q.delete().eq('id', o.id));
+      let error, status;
+      if (o.t === 'storage') { // σβήσιμο του ίδιου του αρχείου από το Storage
+        ({ error } = await db.storage.from(BUCKET).remove(o.data.paths));
+        status = error ? (error.status || +error.statusCode || 0) : 200;
+      } else {
+        const q = db.from(o.t);
+        ({ error, status } = await (
+          o.op === 'insert' || o.op === 'upsert' ? q.upsert(o.data) :
+          o.op === 'update' ? q.update(o.data).eq('id', o.id) :
+          q.delete().eq('id', o.id)));
+      }
       inflight--;
       if (error && (!status || status >= 500 || [401, 403, 408, 429].includes(status))) {
         delete o.sent; online = false; saveLocal(); updateStatus();
@@ -224,6 +249,7 @@ const byName = bySort((a, b) => a.name.localeCompare(b.name, 'el', { numeric: tr
 const byCreated = bySort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
 function children(pid) { return folders.filter(f => (f.parent_id || null) === pid).sort(byName); }
 function notesIn(fid) { return notes.filter(n => n.folder_id === fid).sort(byCreated); }
+function filesIn(fid) { return files.filter(x => x.folder_id === fid).sort(byCreated); }
 // Θέση για κάτι νέο στο τέλος της λίστας (κενό αν η λίστα δεν έχει ταξινομηθεί ποτέ με το χέρι)
 function endSort(list) { const s = list.map(x => x.sort).filter(v => v != null); return s.length ? Math.max(...s) + 1000 : null; }
 function folder(id) { return folders.find(f => f.id === id); }
@@ -272,20 +298,21 @@ async function load() {
     await flush();
     if (busy()) { updateStatus(); return; }
     if (online) setStatus('Φόρτωση...');
-    const [fr, nr] = await Promise.all([
+    const [fr, nr, xr] = await Promise.all([
       db.from('folders').select('*').order('created_at'),
-      db.from('notes').select('*').order('created_at')
+      db.from('notes').select('*').order('created_at'),
+      db.from('files').select('*').order('created_at')
     ]);
-    if (fr.error || nr.error) {
-      const e = fr.error || nr.error, st = fr.error ? fr.status : nr.status;
+    if (fr.error || nr.error || xr.error) {
+      const bad = [fr, nr, xr].find(r => r.error), e = bad.error, st = bad.status;
       if (isNetErr(e, st)) { online = false; updateStatus(); }
       else setStatus(/does not exist|schema cache/i.test(e.message) ? 'Λείπουν οι πίνακες (τρέξε το SQL)' : 'Σφάλμα σύνδεσης');
       return;
     }
     online = true;
     if (busy()) return; // άρχισες να γράφεις όσο φόρτωνε
-    const json = JSON.stringify([fr.data, nr.data]);
-    if (json !== lastJSON) { folders = fr.data; notes = nr.data; lastJSON = json; loadedOnce = true; saveLocal(); render(); }
+    const json = JSON.stringify([fr.data, nr.data, xr.data]);
+    if (json !== lastJSON) { folders = fr.data; notes = nr.data; files = xr.data; lastJSON = json; loadedOnce = true; saveLocal(); render(); }
     updateStatus();
   } finally { loading = false; }
 }
@@ -342,7 +369,7 @@ function saveNote(n) {
 // ---------- Εμφάνιση ----------
 function toggleMenu() { document.getElementById('menu').classList.toggle('open'); }
  
-function countIn(id) { const ids = new Set(descendants(id)); return notes.filter(n => ids.has(n.folder_id)).length; }
+function countIn(id) { const ids = new Set(descendants(id)); return notes.filter(n => ids.has(n.folder_id)).length + files.filter(x => ids.has(x.folder_id)).length; }
  
 function renderTree(pid, depth, el) {
   children(pid).forEach(f => {
@@ -397,6 +424,30 @@ function render() {
     attachMenu(d, ev => openFolderMenu(f.id, ev), false, { kind: 'folder', id: f.id });
     subs.appendChild(d);
   });
+ 
+  // Αρχεία (PDF, φωτογραφίες), ανάμεσα σε υποφακέλους και σημειώσεις
+  const fl = document.getElementById('files');
+  fl.innerHTML = '';
+  if (has) filesIn(currentId).forEach(x => {
+    const d = document.createElement('div');
+    d.className = 'file';
+    let th;
+    if (x.thumb) { th = document.createElement('img'); th.src = x.thumb; th.alt = ''; }
+    else { th = document.createElement('span'); th.textContent = isPdf(x) ? 'PDF' : '🖼'; if (isPdf(x)) th.classList.add('pdf'); }
+    th.classList.add('th');
+    const info = document.createElement('div'); info.className = 'info';
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = x.name;
+    const sz = document.createElement('div'); sz.className = 'sz'; sz.textContent = fmtSize(x.size);
+    info.append(nm, sz);
+    const mo = document.createElement('button'); mo.className = 'fmore'; mo.textContent = '⋯'; mo.title = 'Επιλογές';
+    mo.onclick = ev => { ev.stopPropagation(); openFileMenu(x, ev); };
+    d.append(th, info, mo);
+    d.onclick = () => openFile(x);
+    d.dataset.dnd = 'file'; d.dataset.id = x.id;
+    attachMenu(d, ev => openFileMenu(x, ev), false, { kind: 'file', id: x.id });
+    fl.appendChild(d);
+  });
+  if (has) prefetchUrls(filesIn(currentId));
  
   const ns = document.getElementById('notes');
   ns.innerHTML = '';
@@ -466,15 +517,19 @@ async function deleteFolder(id) {
   const nn = notes.filter(n => ids.includes(n.folder_id)).length;
   const msg = 'Διαγραφή του φακέλου «' + f.name + '»' +
     (ids.length > 1 ? ', ' + (ids.length - 1) + ' υποφακέλων' : '') +
-    (nn ? ' και ' + nn + ' σημειώσεων' : '') + ';\nΔεν αναιρείται.';
+    (nn ? ', ' + nn + ' σημειώσεων' : '') +
+    (files.filter(x => ids.includes(x.folder_id)).length ? ', ' + files.filter(x => ids.includes(x.folder_id)).length + ' αρχείων' : '') + ';\nΔεν αναιρείται.';
   if (!confirm(msg)) return;
-  const gone = new Set([...ids.filter(x => x !== f.id), ...notes.filter(n => ids.includes(n.folder_id)).map(n => n.id)]);
+  const fx = files.filter(x => ids.includes(x.folder_id));
+  const gone = new Set([...ids.filter(x => x !== f.id), ...notes.filter(n => ids.includes(n.folder_id)).map(n => n.id), ...fx.map(x => x.id)]);
   folders = folders.filter(x => !ids.includes(x.id));
   notes = notes.filter(n => !ids.includes(n.folder_id));
+  files = files.filter(x => !ids.includes(x.folder_id));
   if (ids.includes(currentId)) setCurrent(f.parent_id || null);
   dropQueued(gone);
   render();
-  queue('folders', 'delete', f.id); // οι υποφάκελοι και οι σημειώσεις σβήνονται μαζί (on delete cascade)
+  queue('folders', 'delete', f.id); // οι υποφάκελοι, οι σημειώσεις και τα αρχεία σβήνονται μαζί (on delete cascade)
+  if (fx.length) queue('storage', 'remove', null, { paths: fx.map(x => x.path) });
 }
  
 // ---------- Μενού (παρατεταμένο πάτημα / δεξί κλικ) ----------
@@ -541,7 +596,7 @@ let drag = null; // {kind, id, el, ghost, dx, dy, target}
 function upTarget(kind) {
   // Πού πάει κάτι αν το αφήσεις στη ζώνη ⬆: στον γονικό του τρέχοντος φακέλου
   const cur = folder(currentId); if (!cur) return undefined;
-  if (kind === 'note') return cur.parent_id || undefined; // οι σημειώσεις θέλουν πάντα φάκελο
+  if (kind !== 'folder') return cur.parent_id || undefined; // σημειώσεις και αρχεία θέλουν πάντα φάκελο
   return cur.parent_id || null;                            // null = στη ρίζα
 }
 function startDrag(el, info, x, y) {
@@ -579,9 +634,9 @@ function moveDrag(x, y) {
   const showLine = before => { line.style.display = 'block'; line.style.left = r.left + 'px'; line.style.width = r.width + 'px'; line.style.top = (before ? r.top - 5 : r.bottom + 2) + 'px'; };
   const kind = t.dataset.dnd, id = t.dataset.id;
   if (kind === 'up') { const up = upTarget(d.kind); if (up === undefined) return; t.classList.add('dropInto'); d.target = { mode: 'into', id: up }; return; }
-  if (d.kind === 'note') {
-    if (kind === 'note') { showLine(f < .5); d.target = { mode: f < .5 ? 'before' : 'after', id }; }
-    else if (kind === 'folder' && id !== notes.find(n => n.id === d.id).folder_id) { t.classList.add('dropInto'); d.target = { mode: 'into', id }; }
+  if (d.kind !== 'folder') { // σημείωση ή αρχείο
+    if (kind === d.kind) { showLine(f < .5); d.target = { mode: f < .5 ? 'before' : 'after', id }; }
+    else if (kind === 'folder' && id !== itemOf(d.kind, d.id).folder_id) { t.classList.add('dropInto'); d.target = { mode: 'into', id }; }
     return;
   }
   if (kind !== 'folder' || descendants(d.id).includes(id)) return; // όχι μέσα στον εαυτό του
@@ -596,12 +651,13 @@ function endDrag(drop) {
 }
 // Βάζει το item στη νέα του λίστα, στη σωστή θέση, και ξαναμετρά τη σειρά (0, 1000, 2000, ...).
 // Στέλνει στο Supabase μόνο ό,τι άλλαξε.
+function itemOf(kind, id) { return kind === 'note' ? notes.find(n => n.id === id) : kind === 'file' ? files.find(x => x.id === id) : folder(id); }
 function applyDrop(kind, id, t) {
-  const isNote = kind === 'note', table = isNote ? 'notes' : 'folders', parentKey = isNote ? 'folder_id' : 'parent_id';
-  const item = isNote ? notes.find(n => n.id === id) : folder(id);
-  const ref = t.mode === 'into' ? null : (isNote ? notes.find(n => n.id === t.id) : folder(t.id));
+  const isNote = kind !== 'folder', table = { note: 'notes', file: 'files', folder: 'folders' }[kind], parentKey = isNote ? 'folder_id' : 'parent_id';
+  const item = itemOf(kind, id);
+  const ref = t.mode === 'into' ? null : itemOf(kind, t.id);
   const newParent = t.mode === 'into' ? t.id : (ref[parentKey] || null);
-  const list = (isNote ? notesIn(newParent) : children(newParent)).filter(x => x !== item);
+  const list = (kind === 'note' ? notesIn(newParent) : kind === 'file' ? filesIn(newParent) : children(newParent)).filter(x => x !== item);
   if (t.mode === 'into') list.push(item);
   else list.splice(list.indexOf(ref) + (t.mode === 'after' ? 1 : 0), 0, item);
   const oldParent = item[parentKey] || null;
@@ -658,7 +714,8 @@ function openAddMenu(pos) {
   if (!folder(currentId)) return;
   showMenu('Νέο στο «' + folder(currentId).name + '»', [
     ['📝 Νέα σημείωση', () => addNote()],
-    ['📁 Νέος υποφάκελος', () => addFolder(currentId)]
+    ['📁 Νέος υποφάκελος', () => addFolder(currentId)],
+    ['📎 Φωτογραφία ή PDF', () => document.getElementById('upl').click()]
   ], pos);
 }
 function openNoteMenu(n, pos) {
@@ -683,9 +740,13 @@ function noteText(n) { return (n.title ? n.title + '\n\n' : '') + (n.body || '')
 function deliver(blob, filename) {
   const file = new File([blob], filename, { type: blob.type });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
-    navigator.share({ files: [file] }).catch(() => {});
+    // μετά από αναμονή (κατέβασμα) το iPhone μπορεί να μην επιτρέψει το μενού κοινοποίησης: τότε κατέβασε κανονικά
+    navigator.share({ files: [file] }).catch(e => { if (e.name === 'NotAllowedError') saveAs(blob, filename); });
     return;
   }
+  saveAs(blob, filename);
+}
+function saveAs(blob, filename) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
@@ -696,18 +757,160 @@ function downloadNote(n) {
   deliver(new Blob([noteText(n)], { type: 'text/plain;charset=utf-8' }), safeName(n.title || n.body.split('\n')[0]) + '.txt');
 }
  
-function downloadFolder(id) {
-  const files = [];
+async function downloadFolder(id) {
+  const out = [], atts = [];
   const walk = (fid, prefix) => {
     const used = new Set();
-    const unique = name => { let u = name, i = 2; while (used.has(u.toLowerCase())) u = name.replace(/(\.txt)?$/, ' (' + i++ + ')$1'); used.add(u.toLowerCase()); return u; };
-    children(fid).forEach(c => { const d = unique(safeName(c.name)); files.push({ name: prefix + d + '/', data: new Uint8Array() }); walk(c.id, prefix + d + '/'); });
-    notesIn(fid).forEach(n => files.push({ name: prefix + unique(safeName(n.title || n.body.split('\n')[0]) + '.txt'), data: new TextEncoder().encode(noteText(n)) }));
+    const unique = name => { let u = name, i = 2; while (used.has(u.toLowerCase())) u = name.replace(/(\.[^.\/]+)?$/, ' (' + i++ + ')$1'); used.add(u.toLowerCase()); return u; };
+    children(fid).forEach(c => { const d = unique(safeName(c.name)); out.push({ name: prefix + d + '/', data: new Uint8Array() }); walk(c.id, prefix + d + '/'); });
+    notesIn(fid).forEach(n => out.push({ name: prefix + unique(safeName(n.title || n.body.split('\n')[0]) + '.txt'), data: new TextEncoder().encode(noteText(n)) }));
+    filesIn(fid).forEach(x => { const e = { name: prefix + unique(safeName(x.name)), data: new Uint8Array() }; out.push(e); atts.push([e, x]); });
   };
   const root = safeName(folder(id).name);
-  files.push({ name: root + '/', data: new Uint8Array() });
+  out.push({ name: root + '/', data: new Uint8Array() });
   walk(id, root + '/');
-  deliver(makeZip(files), root + '.zip');
+  // Τα αρχεία (PDF, φωτογραφίες) κατεβαίνουν από το Supabase και μπαίνουν κι αυτά στο .zip
+  for (let i = 0; i < atts.length; i++) {
+    setStatus('Ετοιμάζεται το zip ' + (i + 1) + '/' + atts.length + '...');
+    const { data, error } = await db.storage.from(BUCKET).download(atts[i][1].path);
+    if (error) { updateStatus(); alert('Δεν κατέβηκε το «' + atts[i][1].name + '». Χρειάζεται ίντερνετ.'); return; }
+    atts[i][0].data = new Uint8Array(await data.arrayBuffer());
+  }
+  updateStatus();
+  deliver(makeZip(out), root + '.zip');
+}
+ 
+// ---------- Αρχεία: PDF και φωτογραφίες ----------
+function isPdf(x) { return x.mime === 'application/pdf' || /\.pdf$/i.test(x.name); }
+function fmtSize(b) { return b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+function loadImg(blob) {
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(blob), im = new Image();
+    im.onload = () => { res(im); setTimeout(() => URL.revokeObjectURL(u), 1000); };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Δεν διαβάζεται η εικόνα')); };
+    im.src = u;
+  });
+}
+async function resizeImg(blob, max, q) {
+  const im = await loadImg(blob);
+  const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', q));
+}
+const toDataURL = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+ 
+// Ανεβάζει τα αρχεία που διάλεξες στον ανοιχτό φάκελο. Οι φωτογραφίες μικραίνουν (έως 2400 px),
+// για να ανεβαίνουν γρήγορα και να μη γεμίζει ο χώρος. Κάθε αρχείο κρατά και μια μικρή εικόνα προεπισκόπησης.
+async function uploadFiles(inp) {
+  const list = [...inp.files]; inp.value = '';
+  if (!list.length || !folder(currentId)) return;
+  if (!db || !navigator.onLine) { alert('Χρειάζεται ίντερνετ για να ανέβει αρχείο.'); return; }
+  const fid = currentId;
+  for (let i = 0; i < list.length; i++) {
+    const file = list[i];
+    uploading++; setStatus('Ανέβασμα ' + (list.length > 1 ? (i + 1) + '/' + list.length : '') + '...');
+    try {
+      const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+      if (!pdf && !file.type.startsWith('image/')) throw new Error('Μόνο PDF και φωτογραφίες');
+      let blob = file, thumb = null, name = file.name || 'Αρχείο';
+      if (!pdf && !/gif|svg/.test(file.type)) {
+        try {
+          const small = await resizeImg(file, 2400, 0.85);
+          if (small && (small.size < file.size || !/jpe?g|png|webp/.test(file.type))) { blob = small; name = name.replace(/\.[^.]+$/, '') + '.jpg'; }
+          thumb = await toDataURL(await resizeImg(blob, 160, 0.7));
+        } catch (e) { console.warn(e); }
+      }
+      if (/^image\.\w+$/i.test(name)) { // φωτογραφία από την κάμερα: π.χ. «Φωτογραφία 21-12 21.55.jpg»
+        const d = new Date(), z = v => String(v).padStart(2, '0');
+        name = 'Φωτογραφία ' + d.getDate() + '-' + (d.getMonth() + 1) + ' ' + z(d.getHours()) + '.' + z(d.getMinutes()) + (list.length > 1 ? ' (' + (i + 1) + ')' : '') + '.jpg';
+      }
+      if (blob.size > 50 * 1048576) throw new Error('Πάνω από 50 MB');
+      const id = uuid(), ext = pdf ? 'pdf' : blob.type === 'image/jpeg' ? 'jpg' : ((name.split('.').pop() || 'img').toLowerCase().replace(/[^a-z0-9]/g, '') || 'img');
+      const path = id + '.' + ext; // όνομα στο Storage χωρίς ελληνικά (δεν επιτρέπονται)
+      const mime = pdf ? 'application/pdf' : (blob.type || file.type);
+      const { error } = await db.storage.from(BUCKET).upload(path, blob, { contentType: mime });
+      if (error) throw error;
+      const rec = { id, folder_id: fid, name, path, mime, size: blob.size, thumb, sort: endSort(filesIn(fid)), created_at: new Date().toISOString() };
+      files.push(rec);
+      queue('files', 'insert', id, { ...rec });
+      render();
+    } catch (e) {
+      console.error(e);
+      alert('Δεν ανέβηκε το «' + file.name + '»: ' + (isNetErr(e, e.status || +e.statusCode) ? 'δεν υπάρχει σύνδεση' : (e.message || e)));
+    } finally { uploading--; }
+  }
+  updateStatus();
+}
+ 
+// Προσωρινά links (1 ώρα) για να ανοίγουν αμέσως τα αρχεία του φακέλου που βλέπεις
+const urls = new Map(); // path -> { url, until }
+async function prefetchUrls(list) {
+  const need = list.filter(x => !(urls.get(x.path)?.until > Date.now() + 60000)).map(x => x.path);
+  if (!db || !need.length || !navigator.onLine) return;
+  const { data } = await db.storage.from(BUCKET).createSignedUrls(need, 3600);
+  (data || []).forEach(d => { if (d.signedUrl) urls.set(d.path, { url: d.signedUrl, until: Date.now() + 3500000 }); });
+}
+async function urlOf(x) {
+  const c = urls.get(x.path);
+  if (c && c.until > Date.now()) return c.url;
+  const { data, error } = await db.storage.from(BUCKET).createSignedUrl(x.path, 3600);
+  if (error) throw error;
+  urls.set(x.path, { url: data.signedUrl, until: Date.now() + 3500000 });
+  return data.signedUrl;
+}
+ 
+function openFile(x) {
+  const ready = urls.get(x.path), fresh = ready && ready.until > Date.now() ? ready.url : null;
+  if (!isPdf(x)) { // φωτογραφία: ανοίγει μέσα στην εφαρμογή
+    const v = document.getElementById('viewer'), img = v.querySelector('img');
+    img.src = x.thumb || ''; v.classList.add('open'); v.dataset.id = x.id;
+    // η μικρή εικόνα φαίνεται αμέσως, η κανονική μπαίνει όταν φορτώσει
+    const swap = u => { const full = new Image(); full.onload = () => { if (v.dataset.id === x.id && v.classList.contains('open')) img.src = u; }; full.src = u; };
+    if (fresh) swap(fresh);
+    else if (db && navigator.onLine) urlOf(x).then(swap).catch(() => {});
+    return;
+  }
+  // PDF: ανοίγει στο πρόγραμμα προβολής του κινητού / του Mac
+  if (fresh) { window.open(fresh, '_blank'); return; }
+  if (!db || !navigator.onLine) { alert('Χρειάζεται ίντερνετ για να ανοίξει το PDF.'); return; }
+  const w = window.open('', '_blank');
+  urlOf(x).then(u => { if (w) w.location = u; else location.href = u; })
+    .catch(() => { if (w) w.close(); alert('Δεν άνοιξε το αρχείο. Δοκίμασε ξανά.'); });
+}
+function closeViewer() { const v = document.getElementById('viewer'); v.classList.remove('open'); v.querySelector('img').src = ''; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeViewer(); });
+ 
+function openFileMenu(x, pos) {
+  showMenu((isPdf(x) ? '📄 ' : '🖼 ') + x.name, [
+    ['Άνοιγμα', () => openFile(x)],
+    ['Μετονομασία', () => renameFile(x)],
+    ['Κατέβασμα', () => downloadFile(x)],
+    ['Διαγραφή', () => deleteFile(x), true]
+  ], pos);
+}
+function renameFile(x) {
+  const ext = (x.name.match(/\.[^.]+$/) || [''])[0];
+  let t = prompt('Νέο όνομα:', x.name.slice(0, x.name.length - ext.length));
+  if (t === null || !(t = t.trim())) return;
+  if (ext && !t.toLowerCase().endsWith(ext.toLowerCase())) t += ext;
+  x.name = t; render();
+  queue('files', 'update', x.id, { name: t });
+}
+async function downloadFile(x) {
+  if (!db || !navigator.onLine) { alert('Χρειάζεται ίντερνετ για να κατέβει το αρχείο.'); return; }
+  setStatus('Κατέβασμα...');
+  const { data, error } = await db.storage.from(BUCKET).download(x.path);
+  updateStatus();
+  if (error) { alert('Δεν κατέβηκε το αρχείο. Δοκίμασε ξανά.'); return; }
+  deliver(new Blob([data], { type: x.mime }), x.name);
+}
+function deleteFile(x) {
+  if (!confirm('Διαγραφή του αρχείου «' + x.name + '»;')) return;
+  files = files.filter(y => y !== x); render();
+  queue('files', 'delete', x.id);
+  queue('storage', 'remove', null, { paths: [x.path] });
 }
  
 // Μικρό πρόγραμμα δημιουργίας .zip (χωρίς συμπίεση), για να μη χρειάζεται εξωτερική βιβλιοθήκη
