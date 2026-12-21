@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="el">
 <head>
@@ -11,42 +10,61 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, sans-serif; background: #f4f4f7; color: #222; }
+  body { margin: 0; font-family: -apple-system, sans-serif; background: #f4f4f7; color: #222; overscroll-behavior-y: contain; }
   header { background: #3b5bdb; color: white; padding: 14px 16px; font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 12px; }
   header button { background: none; border: none; color: white; font-size: 22px; }
-  #status { margin-left: auto; font-size: 13px; font-weight: 400; }
-  #menu { position: fixed; top: 0; left: -260px; width: 260px; height: 100%; background: white; padding: 20px 14px; transition: left .25s; box-shadow: 2px 0 8px rgba(0,0,0,.2); z-index: 10; overflow-y: auto; }
+  #title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  #status { margin-left: auto; font-size: 13px; font-weight: 400; white-space: nowrap; }
+  #menu { position: fixed; top: 0; left: -290px; width: 290px; height: 100%; background: white; padding: 20px 10px; transition: left .25s; box-shadow: 2px 0 8px rgba(0,0,0,.2); z-index: 10; overflow-y: auto; }
   #menu.open { left: 0; }
-  #menu h3 { margin: 0 0 12px; }
-  #menu .course { padding: 12px; border-radius: 8px; margin-bottom: 6px; background: #eef1ff; }
-  #menu .course.active { background: #3b5bdb; color: white; }
-  #menu .add { margin-top: 10px; width: 100%; padding: 10px; border: 1px dashed #3b5bdb; background: none; border-radius: 8px; color: #3b5bdb; }
+  #menu h3 { margin: 0 0 12px 6px; }
+  .row { display: flex; align-items: center; border-radius: 8px; margin-bottom: 4px; background: #eef1ff; }
+  .row.active { background: #3b5bdb; color: white; }
+  .row .tog { width: 32px; flex: none; text-align: center; padding: 11px 0; font-size: 12px; background: none; border: none; color: inherit; }
+  .row .name { flex: 1; padding: 11px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .count { font-size: 12px; opacity: .7; padding-right: 10px; }
+  .add { margin-top: 10px; width: 100%; padding: 10px; border: 1px dashed #3b5bdb; background: none; border-radius: 8px; color: #3b5bdb; font-size: 15px; }
   #content { padding: 14px; }
+  #folderBar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  #folderBar button { padding: 8px 10px; border-radius: 8px; border: 1px solid #3b5bdb; background: white; color: #3b5bdb; font-size: 14px; }
+  #folderBar button.danger { border-color: #c92a2a; color: #c92a2a; }
+  #subs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  #subs div { background: white; border-radius: 10px; padding: 10px 12px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
   .note { background: white; border-radius: 10px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .note input.ttl { width: 100%; border: none; font-size: 17px; font-weight: 600; font-family: inherit; padding: 0 0 6px; background: transparent; }
   .note textarea { width: 100%; border: none; resize: none; font-size: 16px; font-family: inherit; min-height: 70px; background: transparent; }
-  .note textarea:focus { outline: none; }
-  .del { color: #c92a2a; background: none; border: none; font-size: 14px; }
+  .note input:focus, .note textarea:focus { outline: none; }
+  .note .bar { display: flex; align-items: center; gap: 8px; }
+  .note select { margin-left: auto; max-width: 55%; font-size: 13px; padding: 4px; border-radius: 6px; border: 1px solid #ccd; background: white; }
+  .del { color: #c92a2a; background: none; border: none; font-size: 14px; padding: 4px 0; }
   #newNote { width: 100%; padding: 14px; background: #3b5bdb; color: white; border: none; border-radius: 10px; font-size: 16px; }
+  #empty { color: #666; text-align: center; padding: 30px 10px; }
   .tools { display: flex; gap: 8px; margin-top: 14px; }
-  #ptr { height: 0; overflow: hidden; text-align: center; color: #3b5bdb; font-size: 14px; line-height: 40px; transition: height .2s; }
-  body { overscroll-behavior-y: contain; }
   .tools button { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #3b5bdb; background: white; color: #3b5bdb; }
+  #ptr { height: 0; overflow: hidden; text-align: center; color: #3b5bdb; font-size: 14px; line-height: 40px; transition: height .2s; }
 </style>
 </head>
 <body>
 <header><button onclick="toggleMenu()">☰</button><span id="title">Σημειώσεις</span><span id="status"></span><button onclick="load()" title="Ανανέωση">⟳</button></header>
-
+ 
 <div id="ptr">↓ Τράβα για ανανέωση</div>
-
+ 
 <div id="menu">
-  <h3>Μαθήματα</h3>
-  <div id="courses"></div>
-  <button class="add" onclick="addCourse()">+ Νέο μάθημα</button>
+  <h3>Φάκελοι</h3>
+  <div id="tree"></div>
+  <button class="add" onclick="addFolder(null)">+ Νέος φάκελος</button>
 </div>
-
+ 
 <div id="content">
+  <div id="folderBar">
+    <button onclick="addFolder(currentId)">+ Υποφάκελος</button>
+    <button onclick="renameFolder()">Μετονομασία</button>
+    <button class="danger" onclick="deleteFolder()">Διαγραφή φακέλου</button>
+  </div>
+  <div id="subs"></div>
   <button id="newNote" onclick="addNote()">+ Νέα σημείωση</button>
   <div id="notes" style="margin-top:14px"></div>
+  <div id="empty" style="display:none">Δεν υπάρχει κανένας φάκελος ακόμα.<br><br><button class="add" onclick="addFolder(null)">+ Νέος φάκελος</button></div>
   <div class="tools">
     <button onclick="exportData()">Αντίγραφο ασφαλείας</button>
     <button onclick="document.getElementById('file').click()">Επαναφορά</button>
@@ -57,41 +75,62 @@
 const SUPABASE_URL = 'https://qhsauhjivgozpavufiak.supabase.co/';
 const SUPABASE_KEY = 'sb_publishable_Aove7h6ba35_Cyy2xgXZ3w_5KSdZJKF';
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-const ROW_ID = 'main';
-
-const defaultData = {
-  current: 'Ιστορία',
-  courses: {
-    'Ιστορία': ['Η Επανάσταση του 1821 ξεκίνησε τον Μάρτιο.', 'Να διαβάσω το κεφάλαιο 4 για την εξέταση.'],
-    'Φυσική': ['Δεύτερος νόμος του Νεύτωνα: F = m a', 'Ερωτήσεις για τον καθηγητή την Πέμπτη.'],
-    'Αγγλικά': ['Λίστα με νέες λέξεις για το μάθημα.']
-  }
-};
-
-let data = defaultData;
-let saveTimer = null;
-let saving = false;
+ 
+let folders = [];          // {id, parent_id, name, created_at}
+let notes = [];            // {id, folder_id, title, body, created_at, updated_at}
+let currentId = localStorage.getItem('currentFolder');
+let expanded = new Set(JSON.parse(localStorage.getItem('expanded') || '[]'));
+const pending = new Map(); // id σημείωσης -> χρονόμετρο αποθήκευσης
+let inflight = 0;          // αιτήματα προς Supabase που δεν έχουν τελειώσει
 let lastJSON = '';
-
+ 
 function setStatus(t) { document.getElementById('status').textContent = t; }
-
+function busy() { return pending.size > 0 || inflight > 0; }
+function uuid() { return crypto.randomUUID(); }
+ 
+// ---------- Βοηθητικά δέντρου ----------
+const byName = (a, b) => a.name.localeCompare(b.name, 'el', { numeric: true });
+function children(pid) { return folders.filter(f => (f.parent_id || null) === pid).sort(byName); }
+function folder(id) { return folders.find(f => f.id === id); }
+function path(id) {
+  const out = []; let f = folder(id);
+  while (f) { out.unshift(f.name); f = folder(f.parent_id); }
+  return out;
+}
+function descendants(id) {
+  const out = [id];
+  for (let i = 0; i < out.length; i++) folders.forEach(f => { if (f.parent_id === out[i]) out.push(f.id); });
+  return out;
+}
+function setCurrent(id) {
+  currentId = id;
+  localStorage.setItem('currentFolder', id || '');
+  // άνοιξε τους γονείς ώστε να φαίνεται στο δέντρο
+  let f = folder(id); while (f && f.parent_id) { expanded.add(f.parent_id); f = folder(f.parent_id); }
+  saveExpanded();
+}
+function saveExpanded() { localStorage.setItem('expanded', JSON.stringify([...expanded])); }
+ 
+// ---------- Φόρτωση ----------
 async function load() {
   // Μην φέρνεις νέα δεδομένα αν περιμένει αποθήκευση, για να μη χαθεί ό,τι γράφεις
-  if (saveTimer || saving) return;
+  if (busy()) return;
   setStatus('Φόρτωση...');
-  const { data: row, error } = await db.from('notes_data').select('content').eq('id', ROW_ID).maybeSingle();
-  if (error) { setStatus('Σφάλμα σύνδεσης'); render(); return; }
-  if (saveTimer || saving) return; // άρχισες να γράφεις όσο φόρτωνε
-  if (row) {
-    const json = JSON.stringify(row.content);
-    if (json !== lastJSON) { data = row.content; lastJSON = json; render(); }
-  } else {
-    await db.from('notes_data').insert({ id: ROW_ID, content: data });
-    lastJSON = JSON.stringify(data); render();
+  const [fr, nr] = await Promise.all([
+    db.from('folders').select('*').order('created_at'),
+    db.from('notes').select('*').order('created_at')
+  ]);
+  if (fr.error || nr.error) {
+    const e = fr.error || nr.error;
+    setStatus(/does not exist|schema cache/i.test(e.message) ? 'Λείπουν οι πίνακες (τρέξε το SQL)' : 'Σφάλμα σύνδεσης');
+    render(); return;
   }
+  if (busy()) return; // άρχισες να γράφεις όσο φόρτωνε
+  const json = JSON.stringify([fr.data, nr.data]);
+  if (json !== lastJSON) { folders = fr.data; notes = nr.data; lastJSON = json; render(); }
   setStatus('Αποθηκευμένο');
 }
-
+ 
 // Ξαναφόρτωση κάθε φορά που ανοίγεις την εφαρμογή ή γυρνάς σε αυτήν
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 window.addEventListener('pageshow', e => { if (e.persisted) load(); });
@@ -124,74 +163,211 @@ window.addEventListener('focus', () => load());
     ptr.style.height = '0';
   });
 })();
-
+ 
 // Και κάθε 30 δευτερόλεπτα όσο είναι ανοιχτή, αν δεν γράφεις εκείνη τη στιγμή
 setInterval(() => {
-  if (!document.hidden && !(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) load();
+  const a = document.activeElement;
+  if (!document.hidden && !(a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT'))) load();
 }, 30000);
-
-function save() {
-  setStatus('Αποθήκευση...');
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    saveTimer = null; saving = true;
-    const { error } = await db.from('notes_data').upsert({ id: ROW_ID, content: data, updated_at: new Date().toISOString() });
-    saving = false;
-    if (!error) lastJSON = JSON.stringify(data);
-    setStatus(error ? 'Σφάλμα αποθήκευσης' : 'Αποθηκευμένο');
-  }, 600);
+ 
+// ---------- Αποθήκευση ----------
+async function run(promise) {
+  inflight++; setStatus('Αποθήκευση...');
+  const { error } = await promise;
+  inflight--;
+  if (error) { setStatus('Σφάλμα αποθήκευσης'); console.error(error); return false; }
+  if (!busy()) { lastJSON = ''; setStatus('Αποθηκευμένο'); }
+  return true;
 }
-
+ 
+function saveNote(n) {
+  setStatus('Αποθήκευση...');
+  clearTimeout(pending.get(n.id));
+  pending.set(n.id, setTimeout(() => {
+    pending.delete(n.id);
+    n.updated_at = new Date().toISOString();
+    run(db.from('notes').update({ title: n.title, body: n.body, folder_id: n.folder_id, updated_at: n.updated_at }).eq('id', n.id));
+  }, 600));
+}
+ 
+// ---------- Εμφάνιση ----------
 function toggleMenu() { document.getElementById('menu').classList.toggle('open'); }
-
-function render() {
-  document.getElementById('title').textContent = data.current;
-  const cs = document.getElementById('courses');
-  cs.innerHTML = '';
-  Object.keys(data.courses).forEach(name => {
-    const d = document.createElement('div');
-    d.className = 'course' + (name === data.current ? ' active' : '');
-    d.textContent = name;
-    d.onclick = () => { data.current = name; save(); toggleMenu(); render(); };
-    cs.appendChild(d);
+ 
+function countIn(id) { const ids = new Set(descendants(id)); return notes.filter(n => ids.has(n.folder_id)).length; }
+ 
+function renderTree(pid, depth, el) {
+  children(pid).forEach(f => {
+    const kids = children(f.id);
+    const r = document.createElement('div');
+    r.className = 'row' + (f.id === currentId ? ' active' : '');
+    r.style.marginLeft = (depth * 16) + 'px';
+    const t = document.createElement('button');
+    t.className = 'tog';
+    t.textContent = kids.length ? (expanded.has(f.id) ? '▼' : '▶') : '•';
+    t.onclick = () => { if (!kids.length) return; expanded.has(f.id) ? expanded.delete(f.id) : expanded.add(f.id); saveExpanded(); render(); };
+    const nm = document.createElement('span');
+    nm.className = 'name'; nm.textContent = f.name;
+    nm.onclick = () => { setCurrent(f.id); toggleMenu(); render(); };
+    const c = document.createElement('span');
+    c.className = 'count'; c.textContent = countIn(f.id);
+    r.append(t, nm, c); el.appendChild(r);
+    if (kids.length && expanded.has(f.id)) renderTree(f.id, depth + 1, el);
   });
+}
+ 
+function folderOptions(sel, selected) {
+  const walk = (pid, depth) => children(pid).forEach(f => {
+    const o = document.createElement('option');
+    o.value = f.id; o.textContent = '\u00a0\u00a0'.repeat(depth) + f.name;
+    if (f.id === selected) o.selected = true;
+    sel.appendChild(o); walk(f.id, depth + 1);
+  });
+  walk(null, 0);
+}
+ 
+function render() {
+  if (!folder(currentId)) { const first = children(null)[0]; currentId = first ? first.id : null; }
+  const has = !!currentId;
+  document.getElementById('title').textContent = has ? path(currentId).join(' › ') : 'Σημειώσεις';
+  document.getElementById('folderBar').style.display = has ? '' : 'none';
+  document.getElementById('newNote').style.display = has ? '' : 'none';
+  document.getElementById('empty').style.display = has || busy() ? 'none' : '';
+ 
+  const tree = document.getElementById('tree');
+  tree.innerHTML = '';
+  renderTree(null, 0, tree);
+ 
+  // Υποφάκελοι του τρέχοντος φακέλου, για γρήγορη πλοήγηση
+  const subs = document.getElementById('subs');
+  subs.innerHTML = '';
+  if (has) {
+    const parent = folder(currentId).parent_id;
+    if (parent) {
+      const up = document.createElement('div');
+      up.textContent = '↑ ' + folder(parent).name;
+      up.onclick = () => { setCurrent(parent); render(); };
+      subs.appendChild(up);
+    }
+    children(currentId).forEach(f => {
+      const d = document.createElement('div');
+      d.textContent = '📁 ' + f.name;
+      d.onclick = () => { setCurrent(f.id); render(); };
+      subs.appendChild(d);
+    });
+  }
+ 
   const ns = document.getElementById('notes');
   ns.innerHTML = '';
-  (data.courses[data.current] || []).forEach((text, i) => {
-    const n = document.createElement('div');
-    n.className = 'note';
-    const t = document.createElement('textarea');
-    t.value = text;
-    t.oninput = () => { data.courses[data.current][i] = t.value; save(); };
+  notes.filter(n => n.folder_id === currentId).forEach(n => {
+    const box = document.createElement('div');
+    box.className = 'note';
+    const ti = document.createElement('input');
+    ti.className = 'ttl'; ti.placeholder = 'Τίτλος'; ti.value = n.title || '';
+    ti.oninput = () => { n.title = ti.value; saveNote(n); };
+    const ta = document.createElement('textarea');
+    ta.value = n.body || '';
+    ta.oninput = () => { n.body = ta.value; saveNote(n); };
+    const bar = document.createElement('div');
+    bar.className = 'bar';
     const b = document.createElement('button');
-    b.className = 'del';
-    b.textContent = 'Διαγραφή';
-    b.onclick = () => { data.courses[data.current].splice(i, 1); save(); render(); };
-    n.appendChild(t); n.appendChild(b);
-    ns.appendChild(n);
+    b.className = 'del'; b.textContent = 'Διαγραφή';
+    b.onclick = () => deleteNote(n);
+    const mv = document.createElement('select');
+    mv.title = 'Μετακίνηση σε φάκελο';
+    folderOptions(mv, n.folder_id);
+    mv.onchange = () => { n.folder_id = mv.value; saveNote(n); render(); };
+    bar.append(b, mv);
+    box.append(ti, ta, bar);
+    ns.appendChild(box);
   });
 }
-
-function addNote() { data.courses[data.current].push(''); save(); render(); }
-function addCourse() {
-  const name = prompt('Όνομα μαθήματος;');
-  if (name && !data.courses[name]) { data.courses[name] = []; data.current = name; save(); toggleMenu(); render(); }
+ 
+// ---------- Ενέργειες ----------
+async function addNote() {
+  const n = { id: uuid(), folder_id: currentId, title: '', body: '', created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+  notes.push(n); render();
+  const inputs = document.querySelectorAll('#notes input.ttl');
+  if (inputs.length) inputs[inputs.length - 1].focus();
+  await run(db.from('notes').insert(n));
 }
-
+ 
+async function deleteNote(n) {
+  if ((n.title || n.body) && !confirm('Διαγραφή της σημείωσης «' + (n.title || n.body.slice(0, 30)) + '»;')) return;
+  clearTimeout(pending.get(n.id)); pending.delete(n.id);
+  notes = notes.filter(x => x !== n); render();
+  await run(db.from('notes').delete().eq('id', n.id));
+}
+ 
+async function addFolder(parentId) {
+  const name = (prompt(parentId ? 'Όνομα υποφακέλου στο «' + folder(parentId).name + '»;' : 'Όνομα φακέλου;') || '').trim();
+  if (!name) return;
+  const f = { id: uuid(), parent_id: parentId || null, name, created_at: new Date().toISOString() };
+  folders.push(f);
+  if (parentId) expanded.add(parentId);
+  setCurrent(f.id);
+  document.getElementById('menu').classList.remove('open');
+  render();
+  await run(db.from('folders').insert(f));
+}
+ 
+async function renameFolder() {
+  const f = folder(currentId); if (!f) return;
+  const name = (prompt('Νέο όνομα:', f.name) || '').trim();
+  if (!name || name === f.name) return;
+  f.name = name; render();
+  await run(db.from('folders').update({ name }).eq('id', f.id));
+}
+ 
+async function deleteFolder() {
+  const f = folder(currentId); if (!f) return;
+  const ids = descendants(f.id);
+  const nn = notes.filter(n => ids.includes(n.folder_id)).length;
+  const msg = 'Διαγραφή του φακέλου «' + f.name + '»' +
+    (ids.length > 1 ? ', ' + (ids.length - 1) + ' υποφακέλων' : '') +
+    (nn ? ' και ' + nn + ' σημειώσεων' : '') + ';\nΔεν αναιρείται.';
+  if (!confirm(msg)) return;
+  folders = folders.filter(x => !ids.includes(x.id));
+  notes = notes.filter(n => !ids.includes(n.folder_id));
+  setCurrent(f.parent_id || null); render();
+  await run(db.from('folders').delete().eq('id', f.id)); // οι υποφάκελοι και οι σημειώσεις σβήνονται μαζί (on delete cascade)
+}
+ 
 function exportData() {
-  const blob = new Blob([JSON.stringify(data)], {type: 'application/json'});
+  const blob = new Blob([JSON.stringify({ version: 2, exported_at: new Date().toISOString(), folders, notes }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'simeioseis-backup.json';
+  a.download = 'simeioseis-backup-' + new Date().toISOString().slice(0, 10) + '.json';
   a.click();
 }
+ 
+// Η επαναφορά ΠΡΟΣΘΕΤΕΙ ή ενημερώνει, δεν σβήνει ό,τι υπάρχει ήδη.
+// Δέχεται και το παλιό αρχείο { current, courses } της προηγούμενης έκδοσης.
 function importData(e) {
   const r = new FileReader();
-  r.onload = () => { data = JSON.parse(r.result); save(); render(); };
+  r.onload = async () => {
+    let d;
+    try { d = JSON.parse(r.result); } catch { alert('Το αρχείο δεν είναι έγκυρο JSON.'); return; }
+    let fs = [], nsx = [];
+    if (d && d.version === 2) { fs = d.folders || []; nsx = d.notes || []; }
+    else if (d && d.courses) {
+      const t0 = Date.now();
+      Object.entries(d.courses).forEach(([name, items], i) => {
+        const fid = uuid();
+        fs.push({ id: fid, parent_id: null, name, created_at: new Date(t0 + i * 1000).toISOString() });
+        (items || []).forEach((txt, j) => nsx.push({ id: uuid(), folder_id: fid, title: String(txt).split('\n')[0].slice(0, 80), body: String(txt), created_at: new Date(t0 + i * 1000 + j).toISOString(), updated_at: new Date().toISOString() }));
+      });
+    } else { alert('Άγνωστη μορφή αρχείου.'); return; }
+    if (!confirm('Θα προστεθούν/ενημερωθούν ' + fs.length + ' φάκελοι και ' + nsx.length + ' σημειώσεις. Συνέχεια;')) return;
+    if (fs.length && !(await run(db.from('folders').upsert(fs)))) return;
+    if (nsx.length && !(await run(db.from('notes').upsert(nsx)))) return;
+    e.target.value = '';
+    await load();
+  };
   r.readAsText(e.target.files[0]);
 }
-
+ 
 load();
 </script>
 </body>
 </html>
+ 
