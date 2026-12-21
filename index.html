@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="el">
 <head>
@@ -5,9 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Σημειώσεις</title>
- <link rel="apple-touch-icon" href="icon.jpg">
+ <link rel="apple-touch-icon" href="icon.jpg" >
  <link rel="icon" href="icon.jpg">
- <link rel="apple-touch-icon" href="icon.jpg" > 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   * { box-sizing: border-box; }
@@ -28,11 +28,15 @@
   .del { color: #c92a2a; background: none; border: none; font-size: 14px; }
   #newNote { width: 100%; padding: 14px; background: #3b5bdb; color: white; border: none; border-radius: 10px; font-size: 16px; }
   .tools { display: flex; gap: 8px; margin-top: 14px; }
+  #ptr { height: 0; overflow: hidden; text-align: center; color: #3b5bdb; font-size: 14px; line-height: 40px; transition: height .2s; }
+  body { overscroll-behavior-y: contain; }
   .tools button { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #3b5bdb; background: white; color: #3b5bdb; }
 </style>
 </head>
 <body>
-<header><button onclick="toggleMenu()">☰</button><span id="title">Σημειώσεις</span><span id="status"></span></header>
+<header><button onclick="toggleMenu()">☰</button><span id="title">Σημειώσεις</span><span id="status"></span><button onclick="load()" title="Ανανέωση">⟳</button></header>
+
+<div id="ptr">↓ Τράβα για ανανέωση</div>
 
 <div id="menu">
   <h3>Μαθήματα</h3>
@@ -66,24 +70,74 @@ const defaultData = {
 
 let data = defaultData;
 let saveTimer = null;
+let saving = false;
+let lastJSON = '';
 
 function setStatus(t) { document.getElementById('status').textContent = t; }
 
 async function load() {
+  // Μην φέρνεις νέα δεδομένα αν περιμένει αποθήκευση, για να μη χαθεί ό,τι γράφεις
+  if (saveTimer || saving) return;
   setStatus('Φόρτωση...');
   const { data: row, error } = await db.from('notes_data').select('content').eq('id', ROW_ID).maybeSingle();
   if (error) { setStatus('Σφάλμα σύνδεσης'); render(); return; }
-  if (row) { data = row.content; }
-  else { await db.from('notes_data').insert({ id: ROW_ID, content: data }); }
+  if (saveTimer || saving) return; // άρχισες να γράφεις όσο φόρτωνε
+  if (row) {
+    const json = JSON.stringify(row.content);
+    if (json !== lastJSON) { data = row.content; lastJSON = json; render(); }
+  } else {
+    await db.from('notes_data').insert({ id: ROW_ID, content: data });
+    lastJSON = JSON.stringify(data); render();
+  }
   setStatus('Αποθηκευμένο');
-  render();
 }
+
+// Ξαναφόρτωση κάθε φορά που ανοίγεις την εφαρμογή ή γυρνάς σε αυτήν
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+window.addEventListener('pageshow', e => { if (e.persisted) load(); });
+window.addEventListener('focus', () => load());
+// Τράβηγμα προς τα κάτω για ανανέωση (pull to refresh)
+(function () {
+  const ptr = document.getElementById('ptr');
+  let startY = null, dist = 0;
+  document.addEventListener('touchstart', e => {
+    if (window.scrollY <= 0 && !document.getElementById('menu').classList.contains('open')) {
+      startY = e.touches[0].clientY; dist = 0; ptr.style.transition = 'none';
+    } else startY = null;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (startY === null) return;
+    dist = e.touches[0].clientY - startY;
+    if (dist > 0 && window.scrollY <= 0) {
+      ptr.style.height = Math.min(dist / 2, 60) + 'px';
+      ptr.textContent = dist > 120 ? '↻ Άφησε για ανανέωση' : '↓ Τράβα για ανανέωση';
+    }
+  }, { passive: true });
+  document.addEventListener('touchend', async () => {
+    if (startY === null) return;
+    startY = null; ptr.style.transition = 'height .2s';
+    if (dist > 120) {
+      ptr.style.height = '40px'; ptr.textContent = 'Ανανέωση...';
+      if (document.activeElement) document.activeElement.blur();
+      await load();
+    }
+    ptr.style.height = '0';
+  });
+})();
+
+// Και κάθε 30 δευτερόλεπτα όσο είναι ανοιχτή, αν δεν γράφεις εκείνη τη στιγμή
+setInterval(() => {
+  if (!document.hidden && !(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) load();
+}, 30000);
 
 function save() {
   setStatus('Αποθήκευση...');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
+    saveTimer = null; saving = true;
     const { error } = await db.from('notes_data').upsert({ id: ROW_ID, content: data, updated_at: new Date().toISOString() });
+    saving = false;
+    if (!error) lastJSON = JSON.stringify(data);
     setStatus(error ? 'Σφάλμα αποθήκευσης' : 'Αποθηκευμένο');
   }, 600);
 }
