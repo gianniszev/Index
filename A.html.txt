@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Σημειώσεις</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, sans-serif; background: #f4f4f7; color: #222; }
+  header { background: #3b5bdb; color: white; padding: 14px 16px; font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 12px; }
+  header button { background: none; border: none; color: white; font-size: 22px; }
+  #menu { position: fixed; top: 0; left: -260px; width: 260px; height: 100%; background: white; padding: 20px 14px; transition: left .25s; box-shadow: 2px 0 8px rgba(0,0,0,.2); z-index: 10; overflow-y: auto; }
+  #menu.open { left: 0; }
+  #menu h3 { margin: 0 0 12px; }
+  #menu .course { padding: 12px; border-radius: 8px; margin-bottom: 6px; background: #eef1ff; }
+  #menu .course.active { background: #3b5bdb; color: white; }
+  #menu .add { margin-top: 10px; width: 100%; padding: 10px; border: 1px dashed #3b5bdb; background: none; border-radius: 8px; color: #3b5bdb; }
+  #content { padding: 14px; }
+  .note { background: white; border-radius: 10px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .note textarea { width: 100%; border: none; resize: none; font-size: 16px; font-family: inherit; min-height: 70px; background: transparent; }
+  .note textarea:focus { outline: none; }
+  .del { color: #c92a2a; background: none; border: none; font-size: 14px; }
+  #newNote { width: 100%; padding: 14px; background: #3b5bdb; color: white; border: none; border-radius: 10px; font-size: 16px; }
+  .tools { display: flex; gap: 8px; margin-top: 14px; }
+  .tools button { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #3b5bdb; background: white; color: #3b5bdb; }
+</style>
+</head>
+<body>
+<header><button onclick="toggleMenu()">☰</button><span id="title">Σημειώσεις</span></header>
+
+<div id="menu">
+  <h3>Μαθήματα</h3>
+  <div id="courses"></div>
+  <button class="add" onclick="addCourse()">+ Νέο μάθημα</button>
+</div>
+
+<div id="content">
+  <button id="newNote" onclick="addNote()">+ Νέα σημείωση</button>
+  <div id="notes" style="margin-top:14px"></div>
+  <div class="tools">
+    <button onclick="exportData()">Αντίγραφο ασφαλείας</button>
+    <button onclick="document.getElementById('file').click()">Επαναφορά</button>
+    <input type="file" id="file" accept=".json" style="display:none" onchange="importData(event)">
+  </div>
+</div>
+
+<script>
+let data = JSON.parse(localStorage.getItem('notesApp') || 'null') || {
+  current: 'Ιστορία',
+  courses: {
+    'Ιστορία': ['Η Επανάσταση του 1821 ξεκίνησε τον Μάρτιο.', 'Να διαβάσω το κεφάλαιο 4 για την εξέταση.'],
+    'Φυσική': ['Δεύτερος νόμος του Νεύτωνα: F = m a', 'Ερωτήσεις για τον καθηγητή την Πέμπτη.'],
+    'Αγγλικά': ['Λίστα με νέες λέξεις για το μάθημα.']
+  }
+};
+
+function save() { localStorage.setItem('notesApp', JSON.stringify(data)); }
+function toggleMenu() { document.getElementById('menu').classList.toggle('open'); }
+
+function render() {
+  document.getElementById('title').textContent = data.current;
+  const cs = document.getElementById('courses');
+  cs.innerHTML = '';
+  Object.keys(data.courses).forEach(name => {
+    const d = document.createElement('div');
+    d.className = 'course' + (name === data.current ? ' active' : '');
+    d.textContent = name;
+    d.onclick = () => { data.current = name; save(); toggleMenu(); render(); };
+    cs.appendChild(d);
+  });
+  const ns = document.getElementById('notes');
+  ns.innerHTML = '';
+  (data.courses[data.current] || []).forEach((text, i) => {
+    const n = document.createElement('div');
+    n.className = 'note';
+    const t = document.createElement('textarea');
+    t.value = text;
+    t.oninput = () => { data.courses[data.current][i] = t.value; save(); };
+    const b = document.createElement('button');
+    b.className = 'del';
+    b.textContent = 'Διαγραφή';
+    b.onclick = () => { data.courses[data.current].splice(i, 1); save(); render(); };
+    n.appendChild(t); n.appendChild(b);
+    ns.appendChild(n);
+  });
+}
+
+function addNote() { data.courses[data.current].push(''); save(); render(); }
+function addCourse() {
+  const name = prompt('Όνομα μαθήματος;');
+  if (name && !data.courses[name]) { data.courses[name] = []; data.current = name; save(); toggleMenu(); render(); }
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(data)], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'simeioseis-backup.json';
+  a.click();
+}
+function importData(e) {
+  const r = new FileReader();
+  r.onload = () => { data = JSON.parse(r.result); save(); render(); };
+  r.readAsText(e.target.files[0]);
+}
+
+render();
+</script>
+</body>
+</html>
