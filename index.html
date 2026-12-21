@@ -41,6 +41,15 @@
   #empty { color: #666; text-align: center; padding: 30px 10px; }
   .tools { display: flex; gap: 8px; margin-top: 14px; }
   .tools button { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #3b5bdb; background: white; color: #3b5bdb; }
+  .row, #subs div, .note { -webkit-touch-callout: none; }
+  .row, #subs div { -webkit-user-select: none; user-select: none; }
+  .note .more { background: none; border: none; font-size: 20px; color: #666; padding: 0 4px; }
+  #ctx { position: fixed; display: none; z-index: 30; background: white; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25); min-width: 200px; overflow: hidden; }
+  #ctx .hd { padding: 10px 14px; font-size: 13px; color: #666; border-bottom: 1px solid #eee; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+  #ctx button { display: block; width: 100%; text-align: left; padding: 13px 14px; border: none; background: none; font-size: 16px; border-bottom: 1px solid #f0f0f0; color: #222; }
+  #ctx button:last-child { border-bottom: none; }
+  #ctx button.danger { color: #c92a2a; }
+  #ctxShade { position: fixed; inset: 0; z-index: 29; display: none; }
   #ptr { height: 0; overflow: hidden; text-align: center; color: #3b5bdb; font-size: 14px; line-height: 40px; transition: height .2s; }
 </style>
 </head>
@@ -58,8 +67,7 @@
 <div id="content">
   <div id="folderBar">
     <button onclick="addFolder(currentId)">+ Υποφάκελος</button>
-    <button onclick="renameFolder()">Μετονομασία</button>
-    <button class="danger" onclick="deleteFolder()">Διαγραφή φακέλου</button>
+    <button onclick="openFolderMenu(currentId, event)">⋯ Επιλογές φακέλου</button>
   </div>
   <div id="subs"></div>
   <button id="newNote" onclick="addNote()">+ Νέα σημείωση</button>
@@ -71,6 +79,8 @@
     <input type="file" id="file" accept=".json" style="display:none" onchange="importData(event)">
   </div>
 </div>
+<div id="ctxShade"></div>
+<div id="ctx"></div>
 <script>
 const SUPABASE_URL = 'https://qhsauhjivgozpavufiak.supabase.co/';
 const SUPABASE_KEY = 'sb_publishable_Aove7h6ba35_Cyy2xgXZ3w_5KSdZJKF';
@@ -211,6 +221,7 @@ function renderTree(pid, depth, el) {
     const c = document.createElement('span');
     c.className = 'count'; c.textContent = countIn(f.id);
     r.append(t, nm, c); el.appendChild(r);
+    attachMenu(r, ev => openFolderMenu(f.id, ev));
     if (kids.length && expanded.has(f.id)) renderTree(f.id, depth + 1, el);
   });
 }
@@ -246,12 +257,14 @@ function render() {
       const up = document.createElement('div');
       up.textContent = '↑ ' + folder(parent).name;
       up.onclick = () => { setCurrent(parent); render(); };
+      attachMenu(up, ev => openFolderMenu(parent, ev));
       subs.appendChild(up);
     }
     children(currentId).forEach(f => {
       const d = document.createElement('div');
       d.textContent = '📁 ' + f.name;
       d.onclick = () => { setCurrent(f.id); render(); };
+      attachMenu(d, ev => openFolderMenu(f.id, ev));
       subs.appendChild(d);
     });
   }
@@ -276,8 +289,12 @@ function render() {
     mv.title = 'Μετακίνηση σε φάκελο';
     folderOptions(mv, n.folder_id);
     mv.onchange = () => { n.folder_id = mv.value; saveNote(n); render(); };
-    bar.append(b, mv);
+    const more = document.createElement('button');
+    more.className = 'more'; more.textContent = '⋯'; more.title = 'Επιλογές';
+    more.onclick = ev => openNoteMenu(n, ev);
+    bar.append(b, more, mv);
     box.append(ti, ta, bar);
+    attachMenu(box, ev => openNoteMenu(n, ev), true);
     ns.appendChild(box);
   });
 }
@@ -292,7 +309,7 @@ async function addNote() {
 }
  
 async function deleteNote(n) {
-  if ((n.title || n.body) && !confirm('Διαγραφή της σημείωσης «' + (n.title || n.body.slice(0, 30)) + '»;')) return;
+  if (!confirm('Διαγραφή της σημείωσης «' + (n.title || n.body.slice(0, 30)) + '»;')) return;
   clearTimeout(pending.get(n.id)); pending.delete(n.id);
   notes = notes.filter(x => x !== n); render();
   await run(db.from('notes').delete().eq('id', n.id));
@@ -310,16 +327,16 @@ async function addFolder(parentId) {
   await run(db.from('folders').insert(f));
 }
  
-async function renameFolder() {
-  const f = folder(currentId); if (!f) return;
+async function renameFolder(id) {
+  const f = folder(id); if (!f) return;
   const name = (prompt('Νέο όνομα:', f.name) || '').trim();
   if (!name || name === f.name) return;
   f.name = name; render();
   await run(db.from('folders').update({ name }).eq('id', f.id));
 }
  
-async function deleteFolder() {
-  const f = folder(currentId); if (!f) return;
+async function deleteFolder(id) {
+  const f = folder(id); if (!f) return;
   const ids = descendants(f.id);
   const nn = notes.filter(n => ids.includes(n.folder_id)).length;
   const msg = 'Διαγραφή του φακέλου «' + f.name + '»' +
@@ -328,8 +345,159 @@ async function deleteFolder() {
   if (!confirm(msg)) return;
   folders = folders.filter(x => !ids.includes(x.id));
   notes = notes.filter(n => !ids.includes(n.folder_id));
-  setCurrent(f.parent_id || null); render();
+  if (ids.includes(currentId)) setCurrent(f.parent_id || null);
+  render();
   await run(db.from('folders').delete().eq('id', f.id)); // οι υποφάκελοι και οι σημειώσεις σβήνονται μαζί (on delete cascade)
+}
+ 
+// ---------- Μενού (παρατεταμένο πάτημα / δεξί κλικ) ----------
+let suppressClick = false;
+// Στο iPhone το δεξί κλικ δεν υπάρχει, οπότε μετράμε το παρατεταμένο πάτημα (0,5 δευτ.).
+// Μέσα σε κουτί κειμένου που γράφεις, αφήνουμε το κανονικό μενού του συστήματος (αντιγραφή, επικόλληση).
+function attachMenu(el, open, isNote) {
+  const editing = e => isNote && e.target === document.activeElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+  el.addEventListener('contextmenu', e => {
+    if (editing(e)) return;
+    e.preventDefault(); e.stopPropagation(); open({ x: e.clientX, y: e.clientY });
+  });
+  let timer = null, sx = 0, sy = 0;
+  el.addEventListener('touchstart', e => {
+    if (editing(e) || e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON') return;
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null; suppressClick = true;
+      if (navigator.vibrate) navigator.vibrate(15);
+      if (document.activeElement) document.activeElement.blur();
+      open({ x: sx, y: sy });
+    }, 500);
+  }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    if (timer && (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10)) { clearTimeout(timer); timer = null; }
+  }, { passive: true });
+  el.addEventListener('touchend', e => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    else if (suppressClick) { e.preventDefault(); setTimeout(() => suppressClick = false, 400); }
+  });
+  el.addEventListener('click', e => { if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; } }, true);
+}
+ 
+function showMenu(header, items, pos) {
+  const m = document.getElementById('ctx'), shade = document.getElementById('ctxShade');
+  m.innerHTML = '';
+  const h = document.createElement('div'); h.className = 'hd'; h.textContent = header; m.appendChild(h);
+  items.forEach(([label, fn, danger]) => {
+    const b = document.createElement('button');
+    b.textContent = label; if (danger) b.className = 'danger';
+    b.onclick = () => { hideMenu(); fn(); };
+    m.appendChild(b);
+  });
+  m.style.display = 'block'; shade.style.display = 'block';
+  let x = pos && pos.x != null ? pos.x : innerWidth / 2, y = pos && pos.y != null ? pos.y : innerHeight / 2;
+  if (pos && pos.clientX != null) { x = pos.clientX; y = pos.clientY; }
+  const w = m.offsetWidth, hgt = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y, innerHeight - hgt - 8)) + 'px';
+}
+function hideMenu() {
+  document.getElementById('ctx').style.display = 'none';
+  document.getElementById('ctxShade').style.display = 'none';
+}
+document.getElementById('ctxShade').addEventListener('click', hideMenu);
+document.getElementById('ctxShade').addEventListener('contextmenu', e => { e.preventDefault(); hideMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideMenu(); });
+window.addEventListener('scroll', hideMenu);
+ 
+function openFolderMenu(id, pos) {
+  const f = folder(id); if (!f) return;
+  showMenu('📁 ' + f.name, [
+    ['Άνοιγμα', () => { setCurrent(id); document.getElementById('menu').classList.remove('open'); render(); }],
+    ['Νέος υποφάκελος', () => addFolder(id)],
+    ['Μετονομασία', () => renameFolder(id)],
+    ['Κατέβασμα (.zip)', () => downloadFolder(id)],
+    ['Διαγραφή', () => deleteFolder(id), true]
+  ], pos);
+}
+function openNoteMenu(n, pos) {
+  showMenu('📝 ' + (n.title || n.body.split('\n')[0] || 'Σημείωση χωρίς τίτλο'), [
+    ['Μετονομασία', () => renameNote(n)],
+    ['Κατέβασμα (.txt)', () => downloadNote(n)],
+    ['Διαγραφή', () => deleteNote(n), true]
+  ], pos);
+}
+ 
+function renameNote(n) {
+  const t = prompt('Νέος τίτλος σημείωσης:', n.title || '');
+  if (t === null) return;
+  n.title = t.trim(); saveNote(n); render();
+}
+ 
+// ---------- Κατέβασμα ----------
+function safeName(s) { return (s || '').replace(/[\/\\:*?"<>|\n\r\t]/g, '_').trim().slice(0, 80) || 'Χωρίς τίτλο'; }
+function noteText(n) { return (n.title ? n.title + '\n\n' : '') + (n.body || ''); }
+ 
+// Στο κινητό ανοίγει το μενού κοινοποίησης (Αποθήκευση στα Αρχεία), στον υπολογιστή κατεβαίνει κανονικά.
+function deliver(blob, filename) {
+  const file = new File([blob], filename, { type: blob.type });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file] }).catch(() => {});
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+ 
+function downloadNote(n) {
+  deliver(new Blob([noteText(n)], { type: 'text/plain;charset=utf-8' }), safeName(n.title || n.body.split('\n')[0]) + '.txt');
+}
+ 
+function downloadFolder(id) {
+  const files = [];
+  const walk = (fid, prefix) => {
+    const used = new Set();
+    const unique = name => { let u = name, i = 2; while (used.has(u.toLowerCase())) u = name.replace(/(\.txt)?$/, ' (' + i++ + ')$1'); used.add(u.toLowerCase()); return u; };
+    children(fid).forEach(c => { const d = unique(safeName(c.name)); files.push({ name: prefix + d + '/', data: new Uint8Array() }); walk(c.id, prefix + d + '/'); });
+    notes.filter(n => n.folder_id === fid).forEach(n => files.push({ name: prefix + unique(safeName(n.title || n.body.split('\n')[0]) + '.txt'), data: new TextEncoder().encode(noteText(n)) }));
+  };
+  const root = safeName(folder(id).name);
+  files.push({ name: root + '/', data: new Uint8Array() });
+  walk(id, root + '/');
+  deliver(makeZip(files), root + '.zip');
+}
+ 
+// Μικρό πρόγραμμα δημιουργίας .zip (χωρίς συμπίεση), για να μη χρειάζεται εξωτερική βιβλιοθήκη
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(d) { let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = CRC_T[(c ^ d[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function makeZip(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  const d = new Date();
+  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  let offset = 0;
+  files.forEach(f => {
+    const name = enc.encode(f.name), crc = crc32(f.data), size = f.data.length;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); // UTF-8 ονόματα
+    h.setUint16(8, 0, true); h.setUint16(10, time, true); h.setUint16(12, date, true);
+    h.setUint32(14, crc, true); h.setUint32(18, size, true); h.setUint32(22, size, true);
+    h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+    parts.push(h.buffer, name, f.data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(10, 0, true); c.setUint16(12, time, true); c.setUint16(14, date, true);
+    c.setUint32(16, crc, true); c.setUint32(20, size, true); c.setUint32(24, size, true);
+    c.setUint16(28, name.length, true); c.setUint32(38, f.name.endsWith('/') ? 0x10 : 0, true); c.setUint32(42, offset, true);
+    central.push(c.buffer, name);
+    offset += 30 + name.length + size;
+  });
+  const cSize = central.reduce((s, p) => s + p.byteLength, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, cSize, true); e.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, e.buffer], { type: 'application/zip' });
 }
  
 function exportData() {
