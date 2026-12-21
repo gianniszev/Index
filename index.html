@@ -122,6 +122,47 @@
   #viewer .x { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 40px; height: 40px; border-radius: 20px; border: none; background: rgba(255,255,255,.18); color: white; font-size: 20px; }
   @media (prefers-color-scheme: dark) { .file { background: #1c1c1e; box-shadow: none; } .file .pv { background: #2a2d3e; } .file.pdf .pv { background: #2c2c2e; } .file.pdf .pv img { border-bottom-color: #333; } .file .ph { color: #ff6b6b; } .file .sz { color: #98989f; } }
   #ptr { height: 0; overflow: hidden; text-align: center; color: #3b5bdb; font-size: 14px; line-height: 40px; transition: height .2s; }
+ 
+  /* ===== Θέμα «Νέον» (επιλογή από ☰ → Θέμα) ===== */
+  body.neon { --c1: #00f0ff; --c2: #ff2bd6; --c3: #b26bff; --bg: #07030f; --card: rgba(18, 10, 34, .88);
+    background: radial-gradient(ellipse at 20% -10%, rgba(255,43,214,.22), transparent 55%), radial-gradient(ellipse at 110% 110%, rgba(0,240,255,.18), transparent 50%),
+      linear-gradient(rgba(178,107,255,.07) 1px, transparent 1px) 0 0 / 100% 32px, linear-gradient(90deg, rgba(178,107,255,.07) 1px, transparent 1px) 0 0 / 32px 100%, var(--bg);
+    color: #eae6ff; }
+  body.neon header { background: rgba(7,3,15,.85); border-bottom: 1px solid var(--c2); box-shadow: 0 0 18px rgba(255,43,214,.45); }
+  body.neon #title { color: #fff; text-shadow: 0 0 6px var(--c2), 0 0 16px var(--c2); letter-spacing: .5px; }
+  body.neon header button { color: var(--c1); text-shadow: 0 0 8px var(--c1); }
+  body.neon #status { color: #a8f9ff; text-shadow: 0 0 6px rgba(0,240,255,.6); }
+  body.neon #folderBar button { background: transparent; border-color: var(--c1); color: var(--c1); box-shadow: 0 0 8px rgba(0,240,255,.45), inset 0 0 6px rgba(0,240,255,.25); text-shadow: 0 0 6px var(--c1); }
+  body.neon #folderBar #backBtn:disabled { opacity: .3; box-shadow: none; }
+  body.neon .sub { background: var(--card); border: 1px solid var(--c2); box-shadow: 0 0 10px rgba(255,43,214,.45), inset 0 0 12px rgba(255,43,214,.12); }
+  body.neon .sub .nm { color: #fff; text-shadow: 0 0 6px rgba(255,43,214,.8); }
+  body.neon .sub .ct { color: #ff9be9; }
+  body.neon .note { background: var(--card); border: 1px solid var(--c1); box-shadow: 0 0 10px rgba(0,240,255,.4), inset 0 0 12px rgba(0,240,255,.08); }
+  body.neon .note .vt { color: #fff; text-shadow: 0 0 6px rgba(0,240,255,.9); }
+  body.neon .note .vb { color: #d9fbff; }
+  body.neon .note.editing { box-shadow: 0 0 0 1px var(--c1), 0 0 20px rgba(0,240,255,.7); }
+  body.neon .note .done { background: var(--c1); color: #05010c; box-shadow: 0 0 12px var(--c1); }
+  body.neon .file { background: var(--card); border: 1px solid var(--c3); box-shadow: 0 0 10px rgba(178,107,255,.5); }
+  body.neon .file .pv, body.neon .file.pdf .pv { background: #120a22; }
+  body.neon .file .nm { color: #fff; } body.neon .file .sz { color: #c7a8ff; }
+  body.neon .file .badge { background: var(--c2); box-shadow: 0 0 8px var(--c2); }
+  body.neon .note .more, body.neon .fmore { color: var(--c1); text-shadow: 0 0 6px var(--c1); }
+  body.neon .tools button, body.neon .add { background: transparent; border-color: var(--c3); color: #d6b8ff; box-shadow: 0 0 8px rgba(178,107,255,.4); }
+  body.neon #menu { background: #0a0517; border-right: 1px solid var(--c2); box-shadow: 0 0 24px rgba(255,43,214,.45); color: #eae6ff; }
+  body.neon #menu h3 { color: #fff; text-shadow: 0 0 8px var(--c2); }
+  body.neon .row { background: rgba(255,255,255,.04); border: 1px solid rgba(0,240,255,.25); }
+  body.neon .row.active { background: rgba(255,43,214,.18); border-color: var(--c2); box-shadow: 0 0 10px rgba(255,43,214,.5); color: #fff; }
+  body.neon #ctx { background: #0d0619; border: 1px solid var(--c1); box-shadow: 0 0 18px rgba(0,240,255,.5); }
+  body.neon #ctx .hd { color: #9fefff; border-bottom-color: rgba(0,240,255,.25); }
+  body.neon #ctx button { color: #eae6ff; border-bottom-color: rgba(255,255,255,.06); }
+  body.neon #ctx button.danger { color: #ff4d8d; text-shadow: 0 0 6px rgba(255,77,141,.7); }
+  body.neon #ptr { color: var(--c1); text-shadow: 0 0 6px var(--c1); }
+  body.neon #dropLine { background: var(--c2); box-shadow: 0 0 10px var(--c2); }
+  body.neon .dropInto { outline-color: var(--c2); }
+  body.neon #upZone { background: rgba(9,4,20,.95); border-color: var(--c2); color: #ff9be9; }
+  body.neon #empty { color: #b9a6e8; }
+  .theme { margin-top: 18px; width: 100%; padding: 10px; border: none; border-radius: 8px; background: none; color: #888; font-size: 14px; text-align: left; }
+  body.neon .theme { color: #9fefff; }
 </style>
 </head>
 <body>
@@ -133,6 +174,7 @@
   <h3>Φάκελοι</h3>
   <div id="tree"></div>
   <button class="add" onclick="addFolder(null)">+ Νέος φάκελος</button>
+  <button class="theme" id="themeBtn" onclick="toggleTheme()"></button>
 </div>
 <div id="menuShade" onclick="toggleMenu()"></div>
  
@@ -1135,6 +1177,17 @@ function importData(e) {
   };
   r.readAsText(e.target.files[0]);
 }
+ 
+// ---------- Θέμα ----------
+// Κανονικό (ακολουθεί φωτεινό/σκοτεινό του κινητού) ή Νέον. Μένει αποθηκευμένο στη συσκευή.
+function applyTheme() {
+  const neon = localStorage.getItem('theme') === 'neon';
+  document.body.classList.toggle('neon', neon);
+  document.getElementById('themeBtn').textContent = '🎨 Θέμα: ' + (neon ? 'Νέον' : 'Κανονικό');
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.content = neon ? '#07030f' : (m.media.includes('dark') ? '#1c2a6b' : '#3b5bdb'));
+}
+function toggleTheme() { localStorage.setItem('theme', localStorage.getItem('theme') === 'neon' ? 'normal' : 'neon'); applyTheme(); }
+applyTheme();
  
 // Πρώτα δείξε ό,τι είναι αποθηκευμένο στο κινητό, μετά συγχρόνισε
 render(); updateStatus();
