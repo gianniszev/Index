@@ -13,7 +13,10 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, sans-serif; background: #f4f4f7; color: #222; overscroll-behavior-y: contain; }
+  html { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  /* Η σελίδα δεν γλιστράει: μένει σταθερή και κυλάει μόνο η περιοχή με τα περιεχόμενα, και μόνο αν δεν χωράνε */
+  body { margin: 0; font-family: -apple-system, sans-serif; background: #f4f4f7; color: #222; position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; display: flex; flex-direction: column; }
+  header, #ptr { flex: none; }
   header { background: #3b5bdb; color: white; padding: 14px 16px; font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 12px; }
   header button { background: none; border: none; color: white; font-size: 22px; }
   #title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -29,7 +32,7 @@
   .row .name { flex: 1; padding: 11px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .count { font-size: 12px; opacity: .7; padding-right: 10px; }
   .add { margin-top: 10px; width: 100%; padding: 10px; border: 1px dashed #3b5bdb; background: none; border-radius: 8px; color: #3b5bdb; font-size: 15px; }
-  #content { padding: 14px; }
+  #content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: none; -webkit-overflow-scrolling: touch; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); }
   #folderBar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
   #folderBar button { padding: 8px 10px; border-radius: 8px; border: 1px solid #3b5bdb; background: white; color: #3b5bdb; font-size: 14px; }
   #folderBar button { font-size: 18px; padding: 4px 12px; min-width: 42px; }
@@ -39,19 +42,22 @@
   .sub .nm { flex: 1; font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub .ct { font-size: 13px; color: #888; }
   #subs:not(:empty) { margin-bottom: 14px; }
-  .note { background: white; border-radius: 10px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .note { position: relative; background: white; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .note.view { padding-right: 34px; }
   .note input.ttl { width: 100%; border: none; font-size: 17px; font-weight: 600; font-family: inherit; padding: 0 0 6px; background: transparent; }
   .note textarea { width: 100%; border: none; resize: none; font-size: 16px; font-family: inherit; min-height: 70px; background: transparent; }
   .note input:focus, .note textarea:focus { outline: none; }
   .note .bar { display: flex; align-items: center; gap: 8px; }
   /* Προβολή: μόνο ανάγνωση, χωρίς επιλογή κειμένου. Επεξεργασία μόνο από ⋯ → Επεξεργασία */
   .note.view { -webkit-user-select: none; user-select: none; cursor: default; }
-  .note .vt { font-size: 17px; font-weight: 600; padding: 0 0 6px; overflow-wrap: anywhere; }
-  .note .vb { font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 24px; padding: 2px 0 8px; }
+  .note .vt { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+  .note .vt + .vb { margin-top: 3px; }
+  .note .vb { font-size: 15px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .note.view .more { position: absolute; right: 6px; bottom: 6px; padding: 4px 6px; }
   .note .empty { color: #999; font-style: italic; }
   .note.editing { box-shadow: 0 0 0 2px #3b5bdb; }
-  .note .done { margin-left: auto; background: #3b5bdb; color: white; border: none; border-radius: 8px; padding: 6px 14px; font-size: 14px; font-weight: 600; }
-  .note.editing .more { margin-left: 0; }
+  .note .done { margin-left: auto; margin-top: 4px; background: #3b5bdb; color: white; border: none; border-radius: 8px; padding: 6px 14px; font-size: 14px; font-weight: 600; }
+  .note.editing .more { margin-left: 4px; margin-top: 4px; }
   .del { color: #c92a2a; background: none; border: none; font-size: 14px; padding: 4px 0; }
   #empty { color: #666; text-align: center; padding: 30px 10px; }
   .tools { display: flex; gap: 8px; margin-top: 14px; }
@@ -344,19 +350,21 @@ window.addEventListener('focus', () => load());
 (function () {
   const ptr = document.getElementById('ptr');
   let startY = null, dist = 0;
+  const sc = document.getElementById('content');
   document.addEventListener('touchstart', e => {
-    if (window.scrollY <= 0 && !document.getElementById('menu').classList.contains('open')) {
+    if (sc.scrollTop <= 0 && !drag && !document.getElementById('menu').classList.contains('open') && !e.target.closest('#ctx, #viewer, textarea')) {
       startY = e.touches[0].clientY; dist = 0; ptr.style.transition = 'none';
     } else startY = null;
   }, { passive: true });
   document.addEventListener('touchmove', e => {
-    if (startY === null) return;
+    if (startY === null || drag) return;
     dist = e.touches[0].clientY - startY;
-    if (dist > 0 && window.scrollY <= 0) {
+    if (dist > 0 && sc.scrollTop <= 0) {
+      if (e.cancelable) e.preventDefault(); // όχι «λάστιχο» του iPhone, μόνο η δική μας ανανέωση
       ptr.style.height = Math.min(dist / 2, 60) + 'px';
       ptr.textContent = dist > 120 ? '↻ Άφησε για ανανέωση' : '↓ Τράβα για ανανέωση';
     }
-  }, { passive: true });
+  }, { passive: false });
   document.addEventListener('touchend', async () => {
     if (startY === null) return;
     startY = null; ptr.style.transition = 'height .2s';
@@ -482,11 +490,11 @@ function render() {
     let parts;
     if (ed) { // λειτουργία επεξεργασίας
       const ti = document.createElement('input');
-      ti.className = 'ttl'; ti.placeholder = 'Τίτλος'; ti.value = n.title || '';
+      ti.className = 'ttl'; ti.value = n.title || '';
       ti.oninput = () => { n.title = ti.value; saveNote(n); };
       const ta = document.createElement('textarea');
-      ta.value = n.body || ''; ta.placeholder = 'Γράψε εδώ...';
-      const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.max(70, ta.scrollHeight) + 'px'; };
+      ta.value = n.body || '';
+      const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.max(44, ta.scrollHeight) + 'px'; };
       ta.oninput = () => { n.body = ta.value; saveNote(n); grow(); };
       requestAnimationFrame(grow);
       parts = [ti, ta];
@@ -494,13 +502,8 @@ function render() {
       const vt = document.createElement('div'); vt.className = 'vt'; vt.textContent = n.title || '';
       const vb = document.createElement('div'); vb.className = 'vb'; vb.textContent = n.body || '';
       if (!n.title && !n.body) { vb.textContent = 'Κενή σημείωση'; vb.classList.add('empty'); }
-      parts = n.title ? [vt, vb] : [vb];
+      parts = n.title && n.body ? [vt, vb] : n.title ? [vt] : [vb]; // ό,τι λείπει δεν εμφανίζεται καθόλου
     }
-    const bar = document.createElement('div');
-    bar.className = 'bar';
-    const b = document.createElement('button');
-    b.className = 'del'; b.textContent = 'Διαγραφή';
-    b.onclick = () => deleteNote(n);
     const more = document.createElement('button');
     more.className = 'more'; more.textContent = '⋯'; more.title = 'Επιλογές';
     more.onclick = ev => openNoteMenu(n, ev);
@@ -508,9 +511,10 @@ function render() {
       const done = document.createElement('button');
       done.className = 'done'; done.textContent = 'Τέλος';
       done.onclick = () => stopEditing();
-      bar.append(b, done, more);
-    } else bar.append(b, more);
-    box.append(...parts, bar);
+      const bar = document.createElement('div'); bar.className = 'bar';
+      bar.append(done, more);
+      box.append(...parts, bar);
+    } else box.append(...parts, more); // η διαγραφή είναι στο ⋯
     box.dataset.dnd = 'note'; box.dataset.id = n.id;
     attachMenu(box, ev => openNoteMenu(n, ev), true, { kind: 'note', id: n.id });
     ns.appendChild(box);
@@ -682,8 +686,9 @@ function moveDrag(x, y) {
   // αυτόματο κύλισμα κοντά στις άκρες
   const sideOpen = document.getElementById('menu').classList.contains('open');
   const sc = sideOpen ? document.getElementById('menu') : null;
-  if (y < 60) sc ? sc.scrollBy(0, -12) : window.scrollBy(0, -12);
-  else if (y > innerHeight - 60) sc ? sc.scrollBy(0, 12) : window.scrollBy(0, 12);
+  const scr = sc || document.getElementById('content');
+  if (y < 110) scr.scrollBy(0, -12);
+  else if (y > innerHeight - 60) scr.scrollBy(0, 12);
   clearMarks(); d.target = null;
   let t = document.elementFromPoint(x, y); t = t && t.closest('[data-dnd]');
   if (!t || t === d.el) return;
@@ -754,7 +759,7 @@ function hideMenu() {
 document.getElementById('ctxShade').addEventListener('click', hideMenu);
 document.getElementById('ctxShade').addEventListener('contextmenu', e => { e.preventDefault(); hideMenu(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hideMenu(); });
-window.addEventListener('scroll', hideMenu);
+document.getElementById('content').addEventListener('scroll', hideMenu);
  
 // barOnly: το κουμπί ⋯ του ανοιχτού φακέλου, χωρίς «Άνοιγμα» και «Νέος υποφάκελος»
 function openFolderMenu(id, pos, barOnly) {
