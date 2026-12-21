@@ -44,10 +44,6 @@
   #subs:not(:empty) { margin-bottom: 14px; }
   .note { position: relative; background: white; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
   .note.view { padding-right: 34px; }
-  .note input.ttl { width: 100%; border: none; font-size: 17px; font-weight: 600; font-family: inherit; padding: 0 0 6px; background: transparent; }
-  .note .ed { width: 100%; font-size: 16px; line-height: 1.35; min-height: 44px; padding: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-  .note input:focus, .note .ed:focus { outline: none; }
-  .note .bar { display: flex; align-items: center; gap: 8px; }
   /* Προβολή: μόνο ανάγνωση, χωρίς επιλογή κειμένου. Επεξεργασία μόνο από ⋯ → Επεξεργασία */
   .note.view { -webkit-user-select: none; user-select: none; cursor: default; }
   .note .vt { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
@@ -55,9 +51,6 @@
   .note .vb { font-size: 15px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
   .note.view .more { position: absolute; right: 6px; bottom: 6px; padding: 4px 6px; }
   .note .empty { color: #999; font-style: italic; }
-  .note.editing { box-shadow: 0 0 0 2px #3b5bdb; }
-  .note .done { margin-left: auto; margin-top: 4px; background: #3b5bdb; color: white; border: none; border-radius: 8px; padding: 6px 14px; font-size: 14px; font-weight: 600; }
-  .note.editing .more { margin-left: 4px; margin-top: 4px; }
   .del { color: #c92a2a; background: none; border: none; font-size: 14px; padding: 4px 0; }
   #empty { color: #666; text-align: center; padding: 30px 10px; }
   .tools { display: flex; gap: 8px; margin-top: 14px; }
@@ -74,7 +67,6 @@
   #ctx button:last-child { border-bottom: none; }
   #ctx button.danger { color: #c92a2a; }
   #ctxShade { position: fixed; inset: 0; z-index: 29; display: none; }
-  .note input.ttl { color: inherit; }
   /* Σκοτεινό θέμα: ακολουθεί αυτόματα τη ρύθμιση του iPhone / Mac */
   @media (prefers-color-scheme: dark) {
     body { background: #000; color: #e8e8ed; }
@@ -88,8 +80,7 @@
     .sub, .note { background: #1c1c1e; box-shadow: none; }
     .sub .ct, #empty, #ctx .hd { color: #98989f; }
     .note .more, .fmore { color: #6e6e73; }
-    .note input.ttl::placeholder { color: #6e6e73; }
-    .note.editing { box-shadow: 0 0 0 2px #7c95ff; } .note .done { background: #7c95ff; color: #000; } .note .empty { color: #6e6e73; }
+    .note .empty { color: #6e6e73; }
     #ctx .hd { border-bottom-color: #333; }
     #ctx button { color: #e8e8ed; border-bottom-color: #2c2c2e; }
     #ptr { color: #7c95ff; }
@@ -140,8 +131,6 @@
   body.neon .note { background: var(--card); border: 1px solid var(--c1); box-shadow: 0 0 10px rgba(0,240,255,.4), inset 0 0 12px rgba(0,240,255,.08); }
   body.neon .note .vt { color: #fff; text-shadow: 0 0 6px rgba(0,240,255,.9); }
   body.neon .note .vb { color: #d9fbff; }
-  body.neon .note.editing { box-shadow: 0 0 0 1px var(--c1), 0 0 20px rgba(0,240,255,.7); }
-  body.neon .note .done { background: var(--c1); color: #05010c; box-shadow: 0 0 12px var(--c1); }
   body.neon .file { background: var(--card); border: 1px solid var(--c3); box-shadow: 0 0 10px rgba(178,107,255,.5); }
   body.neon .file .pv, body.neon .file.pdf .pv { background: #120a22; }
   body.neon .file .nm { color: #fff; } body.neon .file .sz { color: #c7a8ff; }
@@ -177,8 +166,6 @@
   body.xmas .note { background: var(--paper); border-left: 4px solid var(--red); box-shadow: 0 2px 8px rgba(0,0,0,.3); color: #1d2433; }
   body.xmas .note .vt { color: var(--red); }
   body.xmas .note .empty { color: #9a8f7a; }
-  body.xmas .note.editing { box-shadow: 0 0 0 2px var(--gold), 0 2px 10px rgba(0,0,0,.35); }
-  body.xmas .note .done { background: var(--red); color: #fff; }
   body.xmas .file { background: var(--paper); border: 1px solid var(--gold); box-shadow: 0 2px 8px rgba(0,0,0,.3); }
   body.xmas .file .pv, body.xmas .file.pdf .pv { background: #f3ead6; }
   body.xmas .file .nm { color: #1d2433; } body.xmas .file .sz { color: #8a7a5a; }
@@ -214,18 +201,42 @@
   .note .tick { position: absolute; right: 38px; bottom: 9px; width: 20px; height: 20px; border-radius: 6px; background: var(--ck); display: flex; align-items: center; justify-content: center; }
   .note .tick::after { content: ''; width: 5px; height: 10px; margin-top: -3px; border: solid var(--ckTick); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
  
-  /* ===== Μορφοποίηση κειμένου: μικρή μπάρα που φαίνεται μόνο όταν επιλέξεις κείμενο στην επεξεργασία ===== */
-  body { --mk: #ffe45c; --mkText: #222; --fb: #fff; --fbText: #222; --fbLine: transparent; --fbOn: #3b5bdb; --fbOnText: #fff; }
-  @media (prefers-color-scheme: dark) { body { --mk: #f5d547; --mkText: #1a1a1a; --fb: #2c2c2e; --fbText: #e8e8ed; --fbOn: #7c95ff; --fbOnText: #000; } }
-  body.neon { --mk: #ff2bd6; --mkText: #0b0214; --fb: #0d0619; --fbText: #eae6ff; --fbLine: var(--c1); --fbOn: var(--c1); --fbOnText: #05010c; }
-  body.xmas { --mk: #f2c14e; --mkText: #1d2433; --fb: var(--paper); --fbText: #1d2433; --fbLine: var(--gold); --fbOn: var(--red); --fbOnText: #fff; }
-  .note mark { background: var(--mk); color: var(--mkText); text-shadow: none; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-  .note .h { font-size: 1.3em; font-weight: 700; line-height: 1.3; }
-  #fmt { position: fixed; display: none; z-index: 28; gap: 2px; padding: 4px; border-radius: 12px; background: var(--fb); border: 1px solid var(--fbLine); box-shadow: 0 4px 18px rgba(0,0,0,.3); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
-  #fmt button { width: 42px; height: 38px; padding: 0; border: none; border-radius: 9px; background: none; color: var(--fbText); font: 600 17px/1 -apple-system, sans-serif; }
-  #fmt button.on { background: var(--fbOn); color: var(--fbOnText); }
+  /* ===== Παράθυρο επεξεργασίας με μπάρα μορφοποίησης, σαν το Word ===== */
+  body { --mk: #ffe45c; --mkText: #222; --fb: #fff; --fbText: #222; --fbLine: #dcdce4; --fbBar: #f3f4fa; --fbOn: #3b5bdb; --fbOnText: #fff;
+    --c-1: #d6232a; --c-2: #1f5fe0; --c-3: #1b8a3e; --c-4: #c75a00; --c-5: #8a35c9; }
+  @media (prefers-color-scheme: dark) { body:not(.xmas) { --mk: #f5d547; --mkText: #1a1a1a; --fb: #1c1c1e; --fbText: #e8e8ed; --fbLine: #38383c; --fbBar: #28282b; --fbOn: #7c95ff; --fbOnText: #000;
+    --c-1: #ff6b6b; --c-2: #6ea8ff; --c-3: #5fd483; --c-4: #ffa552; --c-5: #c98bff; } }
+  body.neon { --mk: #ff2bd6; --mkText: #0b0214; --fb: #0d0619; --fbText: #eae6ff; --fbLine: var(--c1); --fbBar: #160a2a; --fbOn: var(--c1); --fbOnText: #05010c;
+    --c-1: #ff5c7a; --c-2: #5cb8ff; --c-3: #4dff9d; --c-4: #ffb04d; --c-5: #c98bff; }
+  body.xmas { --mk: #f2c14e; --mkText: #1d2433; --fb: var(--paper); --fbText: #1d2433; --fbLine: var(--gold); --fbBar: #f6ecd6; --fbOn: var(--red); --fbOnText: #fff; }
+  mark { background: var(--mk); color: var(--mkText); text-shadow: none; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .vb .h, .ed .h { font-size: 1.3em; font-weight: 700; line-height: 1.3; }
+  .c1 { color: var(--c-1); } .c2 { color: var(--c-2); } .c3 { color: var(--c-3); } .c4 { color: var(--c-4); } .c5 { color: var(--c-5); }
+  .s1 { font-size: .8em; } .s2 { font-size: 1.35em; } .s3 { font-size: 1.8em; }
+  #edShade { display: none; position: fixed; inset: 0; z-index: 39; background: rgba(0,0,0,.45); }
+  #edw { display: none; position: fixed; z-index: 40; flex-direction: column; background: var(--fb); color: var(--fbText); overflow: hidden;
+    left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 48px)); height: min(720px, calc(100vh - 48px)); border-radius: 14px; border: 1px solid var(--fbLine); box-shadow: 0 16px 60px rgba(0,0,0,.45); }
+  #edw.open { display: flex; } #edw.open ~ #ctxShade { z-index: 41; }
+  #edw .top { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 12px 10px 18px; }
+  #edw .ttl { flex: 1; min-width: 0; border: none; outline: none; background: none; color: inherit; font: 700 20px/1.3 -apple-system, sans-serif; padding: 4px 0; }
+  #edw .ttl::placeholder { color: inherit; opacity: .4; }
+  #edw .ok { flex: none; border: none; border-radius: 9px; padding: 9px 16px; font-size: 15px; font-weight: 600; background: var(--fbOn); color: var(--fbOnText); }
+  #fmt, #fmtMore { flex: none; gap: 2px; padding: 5px 10px; background: var(--fbBar); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  #fmt { display: flex; border-top: 1px solid var(--fbLine); border-bottom: 1px solid var(--fbLine); }
+  #fmtMore { display: none; gap: 6px; border-bottom: 1px solid var(--fbLine); } #fmtMore.open { display: flex; }
+  #fmt button, #fmtMore button { flex: 0 1 46px; min-width: 0; height: 38px; padding: 0; border: none; border-radius: 9px; background: none; color: inherit; font: 600 17px/1 -apple-system, sans-serif; }
+  #fmtMore button { flex: 0 1 auto; min-width: 40px; padding: 0 8px; }
+  #fmt button.on, #fmtMore button.on { background: var(--fbOn); color: var(--fbOnText); }
+  #fmt button.opened { box-shadow: inset 0 0 0 2px var(--fbOn); }
+  #fmt button:disabled { opacity: .3; }
   #fmt i { font-family: Georgia, serif; }
-  #fmt mark { background: var(--mk); color: var(--mkText); border-radius: 3px; padding: 1px 5px; }
+  #fmt mark { padding: 1px 5px; }
+  #fmt .ink { display: inline-block; padding-bottom: 2px; border-bottom: 4px solid var(--ink, currentColor); }
+  #fmtMore .dot { display: inline-block; width: 24px; height: 24px; border-radius: 50%; background: currentColor; vertical-align: middle; border: 2px solid var(--fb); }
+  #edw .page { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 16px 18px; display: flex; flex-direction: column; }
+  .ed { flex: 1 0 auto; outline: none; font-size: 17px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; -webkit-user-select: text; user-select: text; padding-bottom: 24px; }
+  /* Κινητό: όλη η οθόνη. Το ύψος το ορίζει το fitEditor(), για να μένει η μπάρα πάνω από το πληκτρολόγιο */
+  @media (max-width: 700px) { #edw { left: 0; top: 0; transform: none; width: 100%; height: 100%; border: none; border-radius: 0; } #edw .top { padding-top: max(10px, env(safe-area-inset-top)); } #fmt { justify-content: space-between; padding: 5px 6px; } }
 </style>
 </head>
 <body>
@@ -259,7 +270,13 @@
     <input type="file" id="file" accept=".json" style="display:none" onchange="importData(event)">
   </div>
 </div>
-<div id="fmt" role="toolbar" aria-label="Μορφοποίηση"></div>
+<div id="edShade" onclick="stopEditing()"></div>
+<div id="edw" role="dialog" aria-modal="true" aria-label="Επεξεργασία σημείωσης">
+  <div class="top"><input class="ttl" placeholder="Τίτλος" aria-label="Τίτλος"><button class="ok" onclick="stopEditing()">Τέλος</button></div>
+  <div id="fmt" role="toolbar" aria-label="Μορφοποίηση"></div>
+  <div id="fmtMore"></div>
+  <div class="page"></div>
+</div>
 <div id="ctxShade"></div>
 <div id="ctx"></div>
 <canvas id="snow"></canvas>
@@ -425,7 +442,7 @@ async function load() {
     // Πρώτα στείλε ό,τι γράφτηκε χωρίς ίντερνετ. Αν μένει κάτι στην ουρά, μη φέρεις
     // δεδομένα από το Supabase, για να μη σβηστούν οι αλλαγές σου από την οθόνη.
     await flush();
-    if (busy()) { updateStatus(); return; }
+    if (busy() || editingId) { updateStatus(); return; } // όσο γράφεις στο παράθυρο, μην αλλάζεις τίποτα από κάτω
     if (online) setStatus('Φόρτωση...');
     const [fr, nr, xr] = await Promise.all([
       db.from('folders').select('*').order('created_at'),
@@ -439,7 +456,7 @@ async function load() {
       return;
     }
     online = true;
-    if (busy()) return; // άρχισες να γράφεις όσο φόρτωνε
+    if (busy() || editingId) return; // άρχισες να γράφεις όσο φόρτωνε
     const json = JSON.stringify([fr.data, nr.data, xr.data]);
     if (json !== lastJSON) { folders = fr.data; notes = nr.data; files = xr.data; lastJSON = json; loadedOnce = true; saveLocal(); render(); }
     updateStatus();
@@ -459,7 +476,7 @@ window.addEventListener('focus', () => load());
   let startY = null, dist = 0;
   const sc = document.getElementById('content');
   document.addEventListener('touchstart', e => {
-    if (sc.scrollTop <= 0 && !drag && !document.getElementById('menu').classList.contains('open') && !e.target.closest('#ctx, #viewer, .ed, #fmt')) {
+    if (sc.scrollTop <= 0 && !drag && !document.getElementById('menu').classList.contains('open') && !e.target.closest('#ctx, #viewer, #edw')) {
       startY = e.touches[0].clientY; dist = 0; ptr.style.transition = 'none';
     } else startY = null;
   }, { passive: true });
@@ -598,74 +615,42 @@ function render() {
   ns.innerHTML = '';
   notesIn(currentId).forEach(n => {
     const box = document.createElement('div');
-    const ed = n.id === editingId;
-    box.className = 'note ' + (ed ? 'editing' : 'view');
-    let parts;
-    if (ed) { // λειτουργία επεξεργασίας
-      const ti = document.createElement('input');
-      ti.className = 'ttl'; ti.value = n.title || '';
-      ti.oninput = () => { n.title = ti.value; saveNote(n); };
-      parts = [ti, makeEditor(n)];
-    } else {  // προβολή: απλό κείμενο
+    box.className = 'note view';
       const vt = document.createElement('div'); vt.className = 'vt'; vt.textContent = n.title || '';
       const vb = document.createElement('div'); vb.className = 'vb'; fillText(vb, n);
       if (!n.title && !n.body) { vb.textContent = 'Κενή σημείωση'; vb.classList.add('empty'); }
-      parts = n.title && n.body ? [vt, vb] : n.title ? [vt] : [vb]; // ό,τι λείπει δεν εμφανίζεται καθόλου
-    }
+      const parts = n.title && n.body ? [vt, vb] : n.title ? [vt] : [vb]; // ό,τι λείπει δεν εμφανίζεται καθόλου
     const more = document.createElement('button');
     more.className = 'more'; more.textContent = '⋯'; more.title = 'Επιλογές';
     more.onclick = ev => openNoteMenu(n, ev);
-    if (ed) {
-      const done = document.createElement('button');
-      done.className = 'done'; done.textContent = 'Τέλος';
-      done.onclick = () => stopEditing();
-      const bar = document.createElement('div'); bar.className = 'bar';
-      bar.append(done, more);
-      box.append(...parts, bar);
-    } else {
       box.append(...parts, more); // η διαγραφή είναι στο ⋯
       if (n.done) {
         const tick = document.createElement('span'); tick.className = 'tick';
         tick.setAttribute('role', 'img'); tick.setAttribute('aria-label', 'Έγινε');
         box.classList.add('hastick'); box.appendChild(tick);
       }
-    }
     box.dataset.dnd = 'note'; box.dataset.id = n.id;
     attachMenu(box, ev => openNoteMenu(n, ev), true, { kind: 'note', id: n.id });
     ns.appendChild(box);
   });
 }
  
-// ---------- Επεξεργασία σημείωσης ----------
-let editingId = null; // η σημείωση που επεξεργάζεσαι τώρα (μόνο μία κάθε φορά)
-function editNote(n, focusTitle) {
-  editingId = n.id; render();
-  const box = document.querySelector('#notes .note.editing');
-  if (!box) return;
-  const el = focusTitle || !(n.title || n.body) ? box.querySelector('input.ttl') : box.querySelector('.ed');
-  el.focus();
-  if (el.isContentEditable) setSel(el, (n.body || '').length, (n.body || '').length);
-  box.scrollIntoView({ block: 'nearest' });
-}
-function stopEditing() {
-  if (!editingId) return;
-  editingId = null; hideFmt();
-  if (document.activeElement) document.activeElement.blur();
-  render();
-}
- 
 // ---------- Μορφοποίηση κειμένου ----------
 // Το n.body μένει ΠΑΝΤΑ σκέτο κείμενο (για .txt, offline και παλιές σημειώσεις).
 // Η μορφή είναι χωριστά στο n.fmt: { n: μήκος του body, r: [[από, έως, 'bium'], ...], h: [γραμμές-επικεφαλίδες] }
-// b έντονα, i πλάγια, u υπογράμμιση, m μαρκαδόρος. null = καμία μορφοποίηση.
+// b έντονα, i πλάγια, u υπογράμμιση, m μαρκαδόρος, c1-c5 χρώμα, s1-s3 μέγεθος (π.χ. "bc2s3"). null = καμία μορφοποίηση.
 const MARKS = { b: 1, i: 2, u: 4, m: 8 };
+// Κάθε χαρακτήρας έχει έναν αριθμό: 4 bit για b/i/u/m, 3 για το χρώμα, 3 για το μέγεθος
+const COLOR = 4, SIZE = 7, field = (k, sh) => (k >> sh) & 7, withField = (k, sh, v) => (k & ~(7 << sh)) | (v << sh);
+const keyToNum = k => (k.match(/[bium]|[cs]\d/g) || []).reduce((x, t) => t[0] === 'c' ? withField(x, COLOR, +t[1] & 7) : t[0] === 's' ? withField(x, SIZE, +t[1] & 7) : x | MARKS[t], 0);
+const numToKey = x => Object.keys(MARKS).filter(k => x & MARKS[k]).join('') + (field(x, COLOR) ? 'c' + field(x, COLOR) : '') + (field(x, SIZE) ? 's' + field(x, SIZE) : '');
 const TAG_MARK = { B: 1, STRONG: 1, I: 2, EM: 2, U: 4, MARK: 8 };
  
 // Μοντέλο: { text, a: μορφή ανά χαρακτήρα, h: Set με γραμμές-επικεφαλίδες }
 function readFmt(n) {
   const text = n.body || '', a = new Array(text.length).fill(0), h = new Set(), f = n.fmt;
   if (f && f.n === text.length) { // αν το κείμενο άλλαξε από παλιά έκδοση, αγνόησε τη μορφή
-    (f.r || []).forEach(([s, e, k]) => { for (let i = s; i < Math.min(e, text.length); i++) for (const c of k) a[i] |= MARKS[c] || 0; });
+    (f.r || []).forEach(([s, e, k]) => { const x = keyToNum(k); for (let i = s; i < Math.min(e, text.length); i++) a[i] = x; });
     (f.h || []).forEach(l => h.add(l));
   }
   return { text, a, h };
@@ -675,7 +660,7 @@ function writeFmt(m) {
   for (let i = 0; i < m.text.length;) {
     let j = i + 1;
     while (j < m.text.length && m.a[j] === m.a[i]) j++;
-    if (m.a[i]) r.push([i, j, Object.keys(MARKS).filter(k => m.a[i] & MARKS[k]).join('')]);
+    if (m.a[i]) r.push([i, j, numToKey(m.a[i])]);
     i = j;
   }
   const h = [...m.h].filter(l => lines[l]).sort((x, y) => x - y);
@@ -693,6 +678,8 @@ function drawLines(el, m) {
       while (j < line.length && m.a[p + j] === k) j++;
       let node = document.createTextNode(line.slice(i, j));
       for (const t of ['U', 'I', 'B', 'MARK']) if (k & TAG_MARK[t]) { const w = document.createElement(t); w.appendChild(node); node = w; }
+      const cls = [field(k, COLOR) && 'c' + field(k, COLOR), field(k, SIZE) && 's' + field(k, SIZE)].filter(Boolean).join(' ');
+      if (cls) { const w = document.createElement('span'); w.className = cls; w.appendChild(node); node = w; }
       d.appendChild(node); i = j;
     }
     if (!line) d.appendChild(document.createElement('br'));
@@ -728,6 +715,7 @@ function readEditor(ed, points = []) {
       if (node.classList.contains('h')) h.add(text.split('\n').length - 1);
     }
     k |= TAG_MARK[node.tagName] || 0;
+    if (node.tagName === 'SPAN') for (const c of node.classList) if (/^[cs]\d$/.test(c)) k = withField(k, c[0] === 'c' ? COLOR : SIZE, +c[1] & 7);
     const kids = [...node.childNodes];
     kids.forEach((c, i) => { mark(node, i); walk(c, k); });
     mark(node, kids.length);
@@ -763,69 +751,106 @@ function setSel(ed, s, e) {
 }
 function lineAt(text, p) { return text.slice(0, p).split('\n').length - 1; }
  
-function makeEditor(n) {
+// Η μορφή που θα έχει το επόμενο γράμμα στη θέση p: ίδια με το προηγούμενο γράμμα της γραμμής, αλλιώς με το επόμενο
+function inherit(m, p) {
+  if (p > 0 && m.text[p - 1] !== '\n') return m.a[p - 1];
+  return p < m.text.length && m.text[p] !== '\n' ? m.a[p] : 0;
+}
+function selLines(c) { // γραμμές που αγγίζει η επιλογή (όχι η επόμενη, αν σταματά ακριβώς στην αρχή της)
+  const l1 = lineAt(c.m.text, c.s), l2 = lineAt(c.m.text, c.e > c.s && c.m.text[c.e - 1] === '\n' ? c.e - 1 : c.e), out = [];
+  for (let l = l1; l <= l2; l++) out.push(l);
+  return out;
+}
+ 
+function makeEditor(id) {
   const ed = document.createElement('div');
   ed.className = 'ed'; ed.contentEditable = 'true';
   ed.setAttribute('role', 'textbox'); ed.setAttribute('aria-multiline', 'true'); ed.setAttribute('aria-label', 'Κείμενο σημείωσης');
-  let m = readFmt(n), composing = false;
+  const note = () => notes.find(x => x.id === id);
+  let m = readFmt(note()), composing = false;
+  let pend = null;   // {p, k}: πάτησες κουμπί χωρίς επιλογή, ισχύει για ό,τι γράψεις στη θέση p
+  let before = null; // {s, k}: πού και με ποια μορφή μπαίνει αυτό που πληκτρολογείς τώρα
   drawLines(ed, m);
-  // Δική μας αναίρεση (Cmd+Z), γιατί ο browser δεν ξέρει τις αλλαγές μορφής
+  const save = () => { const n = note(); if (!n) return; n.body = m.text; n.fmt = writeFmt(m); saveNote(n); };
+  // Δική μας αναίρεση, γιατί ο browser δεν ξέρει τις αλλαγές μορφής
   let hist = [{ m, s: m.text.length, e: m.text.length }], at = 0, lastType = 0;
   const store = (next, s, e, typing) => {
-    m = next; n.body = m.text; n.fmt = writeFmt(m); saveNote(n);
+    m = next; save();
     const now = Date.now(), join = typing && now - lastType < 800 && at > 0;
     lastType = typing ? now : 0;
     hist = hist.slice(0, join ? at : at + 1); hist.push({ m, s, e });
     if (hist.length > 200) hist.shift();
     at = hist.length - 1;
   };
-  const show = (next, s, e) => { drawLines(ed, next); setSel(ed, s, e); placeFmt(); };
-  const step = d => {
+  const show = (next, s, e) => { drawLines(ed, next); setSel(ed, s, e); updateBar(); };
+  ed.step = d => {
     if (!hist[at + d]) return;
-    at += d; lastType = 0;
-    const x = hist[at]; m = x.m; n.body = m.text; n.fmt = writeFmt(m); saveNote(n); show(m, x.s, x.e);
+    at += d; lastType = 0; pend = null;
+    const x = hist[at]; m = x.m; save(); show(m, x.s, x.e);
   };
+  ed.can = d => !!hist[at + d];
+  const typingFmt = c => pend && c.s === c.e && pend.p === c.s ? pend.k : c.s < c.e ? c.m.a[c.s] : inherit(c.m, c.s);
   // Βάζει σκέτο κείμενο στη θέση της επιλογής (επικόλληση, Shift+Enter)
   const insert = str => {
     const c = getSel(ed); if (!c) return;
-    const o = c.m, l1 = lineAt(o.text, c.s), l2 = lineAt(o.text, c.e), added = str.split('\n').length - 1;
+    const o = c.m, l1 = lineAt(o.text, c.s), l2 = lineAt(o.text, c.e), added = str.split('\n').length - 1, k = typingFmt(c);
     const h = new Set(); o.h.forEach(l => { if (l <= l1) h.add(l); else if (l > l2) h.add(l - (l2 - l1) + added); });
-    const k = c.s > 0 && o.text[c.s - 1] !== '\n' ? o.a[c.s - 1] : 0;
     const next = { text: o.text.slice(0, c.s) + str + o.text.slice(c.e), a: [...o.a.slice(0, c.s), ...[...Array(str.length)].map((_, i) => str[i] === '\n' ? 0 : k), ...o.a.slice(c.e)], h };
     const p = c.s + str.length;
+    pend = str.endsWith('\n') ? { p, k } : null;
     store(next, p, p); show(next, p, p);
-    const sel = getSelection().focusNode, line = sel && (sel.nodeType === 1 ? sel : sel.parentElement);
+    const x = getSelection().focusNode, line = x && (x.nodeType === 1 ? x : x.parentElement);
     if (line) line.scrollIntoView({ block: 'nearest' });
   };
-  // Βάζει ή βγάζει μια μορφή στην επιλογή. H = ολόκληρες οι γραμμές που αγγίζει.
-  ed.format = k => {
-    const c = getSel(ed); if (!c || c.s === c.e) return;
-    const next = { text: c.m.text, a: [...c.m.a], h: new Set(c.m.h) }, on = fmtState(c);
+  // Τι ισχύει τώρα (για να ανάβουν τα κουμπιά)
+  ed.state = c => {
+    const st = {}, ls = selLines(c);
+    let ks = c.m.a.slice(c.s, c.e).filter((_, i) => c.m.text[c.s + i] !== '\n');
+    if (!ks.length) ks = [typingFmt(c)];
+    for (const k in MARKS) st[k] = ks.every(x => x & MARKS[k]);
+    for (const [k, sh] of [['c', COLOR], ['s', SIZE]]) st[k] = ks.every(x => field(x, sh) === field(ks[0], sh)) ? field(ks[0], sh) : -1;
+    st.h = ls.every(l => c.m.h.has(l));
+    return st;
+  };
+  // b/i/u/m: ανάβει ή σβήνει. c/s: χρώμα ή μέγεθος v (0 = κανονικό). h: ολόκληρες οι γραμμές.
+  ed.format = (k, v) => {
+    let c = getSel(ed);
+    if (!c) { ed.focus(); const x = hist[at]; setSel(ed, x.s, x.e); c = getSel(ed); if (!c) return; }
+    const on = ed.state(c), next = { text: c.m.text, a: [...c.m.a], h: new Set(c.m.h) };
+    const apply = x => k === 'c' ? withField(x, COLOR, v) : k === 's' ? withField(x, SIZE, v) : on[k] ? x & ~MARKS[k] : x | MARKS[k];
     if (k === 'h') selLines(c).forEach(l => on.h ? next.h.delete(l) : next.h.add(l));
-    else for (let i = c.s; i < c.e; i++) if (next.text[i] !== '\n') next.a[i] = on[k] ? next.a[i] & ~MARKS[k] : next.a[i] | MARKS[k];
+    else if (c.s === c.e) { pend = { p: c.s, k: apply(typingFmt(c)) }; updateBar(); return; } // σαν το Word: ισχύει από εδώ και πέρα
+    else for (let i = c.s; i < c.e; i++) if (next.text[i] !== '\n') next.a[i] = apply(next.a[i]);
     store(next, c.s, c.e); show(next, c.s, c.e);
   };
+  ed.moved = c => { if (pend && !composing && (c.s !== c.e || c.s !== pend.p)) pend = null; };
   const changed = type => {
-    if (type === 'insertParagraph') { // Enter: μια νέα κενή γραμμή ξεκινά πάντα χωρίς μορφή
-      let x = getSelection().anchorNode;
-      while (x && x.parentNode !== ed) x = x.parentNode;
-      if (x && x.nodeType === 1 && !x.textContent) { x.className = ''; x.replaceChildren(document.createElement('br')); getSelection().collapse(x, 0); }
-    }
     // Ο browser αφήνει δικά του χρώματα/μεγέθη όταν ενώνει γραμμές: κράτα μόνο τη δική μας μορφή
     ed.querySelectorAll('[style]').forEach(x => x.removeAttribute('style'));
     const c = getSel(ed), o = c ? c.m : readEditor(ed), s = c ? c.s : o.text.length, e = c ? c.e : s;
-    const next = { text: o.text, a: o.a, h: o.text ? o.h : new Set() };
-    // Κενό αμέσως μετά από μορφοποιημένη λέξη: η μορφή σταματά εκεί και συνεχίζεις με κανονικά γράμματα
-    const ends = type === 'insertText' && s === e && /\s/.test(o.text[s - 1] || '') && o.a[s - 1] && !(o.a[s] & o.a[s - 1]);
-    if (ends) o.a[s - 1] = 0;
+    const next = { text: o.text, a: o.a, h: o.h };
+    let redraw = false;
+    if (type === 'insertParagraph') {
+      const l = lineAt(o.text, s);
+      if (!o.text.split('\n')[l]) { // νέα κενή γραμμή: όχι επικεφαλίδα, αλλά κρατά έντονα, χρώμα κλπ
+        next.h.delete(l); pend = before ? { p: s, k: before.k } : null; redraw = true;
+      }
+    } else if (type === 'insertText' && before && s === e && s > before.s) {
+      for (let i = before.s; i < s; i++) if (o.text[i] !== '\n' && next.a[i] !== before.k) { next.a[i] = before.k; redraw = true; }
+      pend = null;
+    } else pend = null;
+    before = null;
+    if (!next.text && type !== 'insertParagraph') next.h = new Set();
     store(next, s, e, true);
-    const tidy = !ends && o.text && ed.childNodes.length && [...ed.childNodes].every(x => x.tagName === 'DIV' && !x.querySelector('div, p, font, span') && x.childNodes.length);
-    if (!tidy) { drawLines(ed, next); if (document.activeElement === ed) setSel(ed, s, e); }
+    const tidy = next.text && ed.childNodes.length && [...ed.childNodes].every(x => x.tagName === 'DIV' && x.childNodes.length && !x.querySelector('div, p, font, span:not([class])'));
+    if (redraw || !tidy) { drawLines(ed, next); if (document.activeElement === ed) setSel(ed, s, e); }
+    updateBar();
   };
-  ed.addEventListener('compositionstart', () => composing = true);
-  ed.addEventListener('compositionend', () => { composing = false; changed(''); });
+  const remember = () => { const c = getSel(ed); before = c ? { s: c.s, k: typingFmt(c) } : null; };
+  ed.addEventListener('compositionstart', () => { remember(); composing = true; }); // π.χ. τόνος στο Mac
+  ed.addEventListener('compositionend', () => { composing = false; changed('insertText'); });
   ed.addEventListener('input', e => {
-    if (composing || e.isComposing) { const o = readEditor(ed); n.body = o.text; n.fmt = writeFmt(o); saveNote(n); return; }
+    if (composing || e.isComposing) { m = readEditor(ed); save(); return; }
     changed(e.inputType);
   });
   const NATIVE = { formatBold: 'b', formatItalic: 'i', formatUnderline: 'u' }; // μενού B/I/U του iPhone
@@ -833,16 +858,17 @@ function makeEditor(n) {
     const t = e.inputType;
     if (NATIVE[t]) { e.preventDefault(); ed.format(NATIVE[t]); }
     else if (/^format/.test(t)) e.preventDefault();
-    else if (t === 'historyUndo') { e.preventDefault(); step(-1); }
-    else if (t === 'historyRedo') { e.preventDefault(); step(1); }
+    else if (t === 'historyUndo') { e.preventDefault(); ed.step(-1); }
+    else if (t === 'historyRedo') { e.preventDefault(); ed.step(1); }
     else if (t === 'insertLineBreak') { e.preventDefault(); insert('\n'); }
+    else if (!composing && (t === 'insertText' || t === 'insertParagraph')) remember();
   });
   ed.addEventListener('keydown', e => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
     const k = { KeyB: 'b', KeyI: 'i', KeyU: 'u' }[e.code];
     if (k) { e.preventDefault(); ed.format(k); }
-    else if (e.code === 'KeyZ') { e.preventDefault(); step(e.shiftKey ? 1 : -1); }
-    else if (e.code === 'KeyY') { e.preventDefault(); step(1); }
+    else if (e.code === 'KeyZ') { e.preventDefault(); ed.step(e.shiftKey ? 1 : -1); }
+    else if (e.code === 'KeyY') { e.preventDefault(); ed.step(1); }
   });
   ed.addEventListener('paste', e => {
     e.preventDefault();
@@ -854,53 +880,87 @@ function makeEditor(n) {
   return ed;
 }
  
-function selLines(c) { // γραμμές που αγγίζει η επιλογή (όχι η επόμενη, αν σταματά ακριβώς στην αρχή της)
-  const l1 = lineAt(c.m.text, c.s), l2 = lineAt(c.m.text, c.e > c.s && c.m.text[c.e - 1] === '\n' ? c.e - 1 : c.e), out = [];
-  const lines = c.m.text.split('\n');
-  for (let l = l1; l <= l2; l++) if (lines[l]) out.push(l);
-  return out;
+// ---------- Παράθυρο επεξεργασίας ----------
+let editingId = null; // η σημείωση που είναι ανοιχτή στο παράθυρο
+const edw = document.getElementById('edw'), fmtBar = document.getElementById('fmt'), fmtMore = document.getElementById('fmtMore');
+const theEd = () => edw.querySelector('.ed');
+function editNote(n, focusTitle) {
+  editingId = n.id;
+  const id = n.id, ti = edw.querySelector('.ttl'), ed = makeEditor(id);
+  ti.value = n.title || '';
+  ti.oninput = () => { const x = notes.find(y => y.id === id); if (x) { x.title = ti.value; saveNote(x); } };
+  ti.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ed.focus(); setSel(ed, 0, 0); } };
+  edw.querySelector('.page').replaceChildren(ed);
+  openMore(null);
+  edw.classList.add('open'); document.getElementById('edShade').style.display = 'block';
+  document.getElementById('content').inert = true;
+  fitEditor();
+  if (focusTitle || !(n.title || n.body)) ti.focus();
+  else { ed.focus(); const l = (n.body || '').length; setSel(ed, l, l); }
+  updateBar();
 }
-function fmtState(c) {
-  const idx = []; for (let i = c.s; i < c.e; i++) if (c.m.text[i] !== '\n') idx.push(i);
-  const st = {}; for (const k in MARKS) st[k] = idx.length > 0 && idx.every(i => c.m.a[i] & MARKS[k]);
-  const ls = selLines(c); st.h = ls.length > 0 && ls.every(l => c.m.h.has(l));
-  return st;
+function stopEditing() {
+  if (!editingId) return;
+  editingId = null;
+  if (document.activeElement) document.activeElement.blur();
+  edw.classList.remove('open'); document.getElementById('edShade').style.display = 'none';
+  document.getElementById('content').inert = false;
+  edw.querySelector('.page').textContent = '';
+  render(); load();
 }
+// Στο κινητό το παράθυρο πιάνει ό,τι αφήνει ελεύθερο το πληκτρολόγιο
+function fitEditor() {
+  const vv = window.visualViewport, phone = vv && innerWidth <= 700;
+  edw.style.top = phone ? vv.offsetTop + 'px' : ''; edw.style.height = phone ? vv.height + 'px' : '';
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', fitEditor); visualViewport.addEventListener('scroll', fitEditor); }
  
-// Η μπάρα
-const fmtBar = document.getElementById('fmt');
-[['b', '<b>B</b>', 'Έντονα'], ['i', '<i>I</i>', 'Πλάγια'], ['u', '<u>U</u>', 'Υπογράμμιση'], ['m', '<mark>A</mark>', 'Μαρκαδόρος'], ['h', 'H', 'Επικεφαλίδα']].forEach(([k, html, name]) => {
+// ---------- Η μπάρα ----------
+function barButton(parent, html, name, fn) {
   const b = document.createElement('button');
-  b.innerHTML = html; b.title = name; b.dataset.k = k; b.setAttribute('aria-label', name);
-  const run = e => { e.preventDefault(); const ed = document.querySelector('.ed'); if (ed) ed.format(k); };
-  // στο πάτημα, όχι στο άφημα, για να μη χαθεί η επιλογή του κειμένου
-  b.addEventListener('mousedown', e => { if (e.button === 0) run(e); });
+  b.innerHTML = html; b.title = name; b.setAttribute('aria-label', name);
+  const run = e => { e.preventDefault(); if (theEd() && !b.disabled) fn(theEd()); };
+  // στο πάτημα, όχι στο άφημα, για να μη χαθεί η επιλογή του κειμένου ούτε να κλείσει το πληκτρολόγιο
+  b.addEventListener('mousedown', e => { if (e.button === 0) run(e); else e.preventDefault(); });
   b.addEventListener('touchstart', run, { passive: false });
   b.addEventListener('click', e => { if (e.detail === 0) run(e); });
-  fmtBar.appendChild(b);
-});
-function hideFmt() { fmtBar.style.display = 'none'; }
-function placeFmt() {
-  const ed = document.querySelector('.ed'), c = ed && document.activeElement === ed ? getSel(ed) : null;
-  if (!c || c.s === c.e || drag) return hideFmt();
-  const st = fmtState(c);
-  fmtBar.querySelectorAll('button').forEach(b => { b.classList.toggle('on', !!st[b.dataset.k]); b.setAttribute('aria-pressed', !!st[b.dataset.k]); });
-  fmtBar.style.display = 'flex';
-  const r = getSelection().getRangeAt(0).getBoundingClientRect(), w = fmtBar.offsetWidth, hgt = fmtBar.offsetHeight;
-  const vv = window.visualViewport, top = vv ? vv.offsetTop : 0, bottom = vv ? vv.offsetTop + vv.height : innerHeight; // πάνω από το πληκτρολόγιο
-  const box = document.getElementById('content').getBoundingClientRect();
-  if (r.bottom < box.top || r.top > bottom) return hideFmt(); // η επιλογή κύλησε εκτός οθόνης
-  // Στο κινητό από κάτω (από πάνω βγαίνει το μενού Αντιγραφή/Επικόλληση), στον υπολογιστή από πάνω
-  const touch = matchMedia('(pointer: coarse)').matches, below = r.bottom + (touch ? 22 : 8), above = r.top - hgt - (touch ? 60 : 8);
-  const fits = y => y >= Math.max(top, box.top) + 4 && y + hgt <= bottom - 8;
-  const y = [touch ? below : above, touch ? above : below].find(fits) ?? bottom - hgt - 8;
-  fmtBar.style.top = y + 'px';
-  fmtBar.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
+  parent.appendChild(b);
+  return b;
 }
-document.addEventListener('selectionchange', placeFmt);
-document.addEventListener('focusout', () => setTimeout(placeFmt, 0));
-document.getElementById('content').addEventListener('scroll', placeFmt);
-if (window.visualViewport) { visualViewport.addEventListener('resize', placeFmt); visualViewport.addEventListener('scroll', placeFmt); }
+const btn = {
+  undo: barButton(fmtBar, '↶', 'Αναίρεση', ed => ed.step(-1)),
+  redo: barButton(fmtBar, '↷', 'Επανάληψη', ed => ed.step(1)),
+  b: barButton(fmtBar, '<b>B</b>', 'Έντονα', ed => ed.format('b')),
+  i: barButton(fmtBar, '<i>I</i>', 'Πλάγια', ed => ed.format('i')),
+  u: barButton(fmtBar, '<u>U</u>', 'Υπογράμμιση', ed => ed.format('u')),
+  m: barButton(fmtBar, '<mark>A</mark>', 'Μαρκαδόρος', ed => ed.format('m')),
+  c: barButton(fmtBar, '<span class="ink">A</span>', 'Χρώμα γραμμάτων', () => openMore('c')),
+  s: barButton(fmtBar, '<small>A</small>A', 'Μέγεθος γραμμάτων', () => openMore('s')),
+  h: barButton(fmtBar, 'H', 'Επικεφαλίδα', ed => ed.format('h'))
+};
+const CHOICES = {
+  c: [['<span class="dot"></span>', 'Κανονικό χρώμα'], ['<span class="dot c1"></span>', 'Κόκκινο'], ['<span class="dot c2"></span>', 'Μπλε'], ['<span class="dot c3"></span>', 'Πράσινο'], ['<span class="dot c4"></span>', 'Πορτοκαλί'], ['<span class="dot c5"></span>', 'Μωβ']],
+  s: [['Κανονικά', 'Κανονικά γράμματα'], ['<span class="s1">Μικρά</span>', 'Μικρά γράμματα'], ['<span class="s2">Μεγάλα</span>', 'Μεγάλα γράμματα'], ['<span class="s3">Α</span>', 'Πολύ μεγάλα γράμματα']]
+};
+let moreKind = null;
+// Δεύτερη σειρά με τα χρώματα ή τα μεγέθη. Ξαναπάτημα την κλείνει.
+function openMore(kind) {
+  moreKind = kind === moreKind ? null : kind;
+  fmtMore.textContent = ''; fmtMore.classList.toggle('open', !!moreKind);
+  if (moreKind) { const k = moreKind; CHOICES[k].forEach(([html, name], v) => barButton(fmtMore, html, name, ed => { ed.format(k, v); openMore(null); })); }
+  updateBar();
+}
+function updateBar() {
+  const ed = theEd(); if (!ed) return;
+  const c = getSel(ed), st = c ? ed.state(c) : {};
+  if (c) ed.moved(c);
+  for (const k of ['b', 'i', 'u', 'm', 'h']) { btn[k].classList.toggle('on', !!st[k]); btn[k].setAttribute('aria-pressed', !!st[k]); }
+  btn.c.firstChild.style.setProperty('--ink', st.c > 0 ? 'var(--c-' + st.c + ')' : 'currentColor');
+  for (const k of ['c', 's']) btn[k].classList.toggle('opened', moreKind === k);
+  if (moreKind) [...fmtMore.children].forEach((b, v) => b.classList.toggle('on', st[moreKind] === v));
+  btn.undo.disabled = !ed.can(-1); btn.redo.disabled = !ed.can(1);
+}
+document.addEventListener('selectionchange', updateBar);
  
 // ---------- Ενέργειες ----------
 async function addNote() {
@@ -963,7 +1023,7 @@ let suppressClick = false;
 // Στο iPhone το δεξί κλικ δεν υπάρχει, οπότε μετράμε το παρατεταμένο πάτημα (0,5 δευτ.).
 // Μέσα σε κουτί κειμένου που γράφεις, αφήνουμε το κανονικό μενού του συστήματος (αντιγραφή, επικόλληση).
 function attachMenu(el, open, isNote, dragInfo) {
-  const editing = e => isNote && (e.target.closest('.ed') || e.target === document.activeElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName));
+  const editing = e => isNote && e.target === document.activeElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
   el.addEventListener('contextmenu', e => {
     if (editing(e) || drag) return;
     e.preventDefault(); e.stopPropagation(); open({ x: e.clientX, y: e.clientY });
@@ -1001,7 +1061,7 @@ function attachMenu(el, open, isNote, dragInfo) {
   el.addEventListener('click', e => { if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; } }, true);
   // Mac: πάτα και σύρε (σε σημείωση: από το περιθώριο ή τη γραμμή κάτω, όχι μέσα στο κείμενο)
   if (dragInfo) el.addEventListener('mousedown', e => {
-    if (e.button !== 0 || /INPUT|TEXTAREA|BUTTON|SELECT/.test(e.target.tagName) || e.target.closest('.ed')) return;
+    if (e.button !== 0 || /INPUT|TEXTAREA|BUTTON|SELECT/.test(e.target.tagName)) return;
     const x0 = e.clientX, y0 = e.clientY;
     const mm = ev => {
       if (!drag && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { suppressClick = true; startDrag(el, dragInfo, x0, y0); }
@@ -1121,7 +1181,7 @@ function hideMenu() {
 }
 document.getElementById('ctxShade').addEventListener('click', hideMenu);
 document.getElementById('ctxShade').addEventListener('contextmenu', e => { e.preventDefault(); hideMenu(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') hideMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { hideMenu(); if (!e.isComposing) stopEditing(); } });
 document.getElementById('content').addEventListener('scroll', hideMenu);
  
 // barOnly: το κουμπί ⋯ του ανοιχτού φακέλου, χωρίς «Άνοιγμα» και «Νέος υποφάκελος»
@@ -1147,7 +1207,7 @@ function openAddMenu(pos) {
 }
 function openNoteMenu(n, pos) {
   showMenu('📝 ' + (n.title || n.body.split('\n')[0] || 'Σημείωση χωρίς τίτλο'), [
-    n.id === editingId ? ['✓ Τέλος επεξεργασίας', () => stopEditing()] : ['✏️ Επεξεργασία', () => editNote(n)],
+    ['✏️ Επεξεργασία', () => editNote(n)],
     n.done ? ['Αφαίρεση τικ', () => setDone(n, null)] : ['☑ Προσθήκη τικ', () => setDone(n, true)],
     ['Μετονομασία', () => renameNote(n)],
     ['Κατέβασμα (.txt)', () => downloadNote(n)],
