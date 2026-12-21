@@ -232,7 +232,7 @@ function renderTree(pid, depth, el) {
     r.style.marginLeft = (depth * 16) + 'px';
     const t = document.createElement('button');
     t.className = 'tog';
-    t.textContent = kids.length ? (expanded.has(f.id) ? '▼' : '▶') : '•';
+    t.textContent = kids.length ? (expanded.has(f.id) ? '▼' : '▶') : '';
     t.onclick = () => { if (!kids.length) return; expanded.has(f.id) ? expanded.delete(f.id) : expanded.add(f.id); saveExpanded(); render(); };
     const nm = document.createElement('span');
     nm.className = 'name'; nm.textContent = f.name;
