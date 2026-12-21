@@ -204,6 +204,15 @@
   body.xmas #snow { display: block; }
   .theme { margin-top: 18px; width: 100%; padding: 10px; border: none; border-radius: 8px; background: none; color: #888; font-size: 14px; text-align: left; }
   body.neon .theme { color: #9fefff; }
+ 
+  /* ===== Τικ σε σημείωση: φαίνεται μόνο αν το βάλεις από ⋯. Οι ⋯ μένουν πάντα τέρμα δεξιά, στην ίδια στήλη ===== */
+  body { --ck: #3b5bdb; --ckTick: #fff; }
+  @media (prefers-color-scheme: dark) { body { --ck: #7c95ff; --ckTick: #000; } }
+  body.neon { --ck: var(--c1); --ckTick: #05010c; }
+  body.xmas { --ck: var(--green); --ckTick: #fff; }
+  .note.view.hastick { padding-right: 66px; }
+  .note .tick { position: absolute; right: 38px; bottom: 9px; width: 20px; height: 20px; border-radius: 6px; background: var(--ck); display: flex; align-items: center; justify-content: center; }
+  .note .tick::after { content: ''; width: 5px; height: 10px; margin-top: -3px; border: solid var(--ckTick); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 </style>
 </head>
 <body>
@@ -474,6 +483,12 @@ function saveNote(n) {
   queue('notes', 'update', n.id, { title: n.title, body: n.body, folder_id: n.folder_id, updated_at: n.updated_at });
 }
  
+// Τικ «έγινε» σε ολόκληρη τη σημείωση: true = έχει τικ, null = δεν έχει (δεν φαίνεται τίποτα)
+function setDone(n, v) {
+  n.done = v; render();
+  queue('notes', 'update', n.id, { done: v });
+}
+ 
 // ---------- Εμφάνιση ----------
 function toggleMenu() { document.getElementById('menu').classList.toggle('open'); }
  
@@ -598,7 +613,14 @@ function render() {
       const bar = document.createElement('div'); bar.className = 'bar';
       bar.append(done, more);
       box.append(...parts, bar);
-    } else box.append(...parts, more); // η διαγραφή είναι στο ⋯
+    } else {
+      box.append(...parts, more); // η διαγραφή είναι στο ⋯
+      if (n.done) {
+        const tick = document.createElement('span'); tick.className = 'tick';
+        tick.setAttribute('role', 'img'); tick.setAttribute('aria-label', 'Έγινε');
+        box.classList.add('hastick'); box.appendChild(tick);
+      }
+    }
     box.dataset.dnd = 'note'; box.dataset.id = n.id;
     attachMenu(box, ev => openNoteMenu(n, ev), true, { kind: 'note', id: n.id });
     ns.appendChild(box);
@@ -869,6 +891,7 @@ function openAddMenu(pos) {
 function openNoteMenu(n, pos) {
   showMenu('📝 ' + (n.title || n.body.split('\n')[0] || 'Σημείωση χωρίς τίτλο'), [
     n.id === editingId ? ['✓ Τέλος επεξεργασίας', () => stopEditing()] : ['✏️ Επεξεργασία', () => editNote(n)],
+    n.done ? ['Αφαίρεση τικ', () => setDone(n, null)] : ['☑ Προσθήκη τικ', () => setDone(n, true)],
     ['Μετονομασία', () => renameNote(n)],
     ['Κατέβασμα (.txt)', () => downloadNote(n)],
     ['Διαγραφή', () => deleteNote(n), true]
