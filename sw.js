@@ -1,21 +1,22 @@
 // Service worker των Σημειώσεων: κρατά αντίγραφο της εφαρμογής στο κινητό,
 // ώστε να ανοίγει και χωρίς ίντερνετ. Τα δεδομένα (σημειώσεις) ΔΕΝ περνούν από εδώ.
-// Αν αλλάξεις κάτι σε αυτό το αρχείο, άλλαξε και τον αριθμό έκδοσης
-const CACHE = 'simeioseis-v1';
+// Αν αλλάξεις κάτι σε αυτό το αρχείο, άλλαξε και τον αριθμό έκδοσης.
+// Σβήνει μόνο τα δικά του παλιά αντίγραφα (simeioseis-*), όχι τις προεπισκοπήσεις αρχείων.
+const CACHE = 'simeioseis-v2';
 const FILES = ['./', './index.html', './icon.jpg', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'];
- 
+ 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c =>
     Promise.all(FILES.map(u => c.add(u).catch(() => {}))) // αν λείπει κάποιο (π.χ. icon), συνέχισε
   ).then(() => self.skipWaiting()));
 });
- 
+ 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k.startsWith('simeioseis-') && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
- 
+ 
 // Πρώτα από το ίντερνετ (για να παίρνεις πάντα τη νέα έκδοση), αλλιώς από το αντίγραφο.
 // Αν το ίντερνετ αργεί πάνω από 4 δευτ. και υπάρχει αντίγραφο, ανοίγει το αντίγραφο.
 self.addEventListener('fetch', e => {
@@ -23,7 +24,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.hostname.endsWith('supabase.co')) return;
   if (url.origin !== location.origin && url.hostname !== 'cdn.jsdelivr.net') return;
- 
+ 
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const key = req.mode === 'navigate' ? './' : req;
@@ -39,4 +40,4 @@ self.addEventListener('fetch', e => {
     return Promise.race([net.catch(() => old), slow]);
   })());
 });
- 
+ 
