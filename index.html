@@ -50,7 +50,10 @@
   .tools button { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #3b5bdb; background: white; color: #3b5bdb; }
   .row, .note { -webkit-touch-callout: none; }
   .row { -webkit-user-select: none; user-select: none; }
-  .note .more { background: none; border: none; font-size: 20px; color: #666; padding: 0 4px; }
+  .note .more { background: none; border: none; font-size: 18px; color: #aaa; padding: 0 2px; margin-left: auto; line-height: 1; }
+  .fmore { background: none; border: none; font-size: 16px; color: #aaa; padding: 6px 8px; flex: none; line-height: 1; }
+  .row.active .fmore { color: rgba(255,255,255,.75); }
+  .lifted { transform: scale(1.02); box-shadow: 0 6px 18px rgba(0,0,0,.2); transition: transform .12s; }
   #ctx { position: fixed; display: none; z-index: 30; background: white; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25); min-width: 200px; max-height: 80vh; overflow-y: auto; }
   #ctx .hd { padding: 10px 14px; font-size: 13px; color: #666; border-bottom: 1px solid #eee; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
   #ctx button { display: block; width: 100%; text-align: left; padding: 13px 14px; border: none; background: none; font-size: 16px; border-bottom: 1px solid #f0f0f0; color: #222; }
@@ -69,7 +72,8 @@
     #folderBar button, .tools button { background: #1c1c1e; border-color: #7c95ff; color: #7c95ff; }
     #folderBar button.danger, .del, #ctx button.danger { border-color: #ff6b6b; color: #ff6b6b; }
     .sub, .note { background: #1c1c1e; box-shadow: none; }
-    .sub .ct, .note .more, #empty, #ctx .hd { color: #98989f; }
+    .sub .ct, #empty, #ctx .hd { color: #98989f; }
+    .note .more, .fmore { color: #6e6e73; }
     .note input.ttl::placeholder { color: #6e6e73; }
     #ctx .hd { border-bottom-color: #333; }
     #ctx button { color: #e8e8ed; border-bottom-color: #2c2c2e; }
@@ -355,7 +359,9 @@ function renderTree(pid, depth, el) {
     nm.onclick = () => { setCurrent(f.id); toggleMenu(); render(); };
     const c = document.createElement('span');
     c.className = 'count'; c.textContent = countIn(f.id);
-    r.append(t, nm, c); el.appendChild(r);
+    const mo = document.createElement('button'); mo.className = 'fmore'; mo.textContent = '⋯'; mo.title = 'Επιλογές';
+    mo.onclick = ev => { ev.stopPropagation(); openFolderMenu(f.id, ev); };
+    r.append(t, nm, c, mo); el.appendChild(r);
     r.dataset.dnd = 'folder'; r.dataset.id = f.id;
     attachMenu(r, ev => openFolderMenu(f.id, ev), false, { kind: 'folder', id: f.id });
     if (kids.length && expanded.has(f.id)) renderTree(f.id, depth + 1, el);
@@ -383,7 +389,9 @@ function render() {
     const ic = document.createElement('span'); ic.textContent = '📁';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.name;
     const ct = document.createElement('span'); ct.className = 'ct'; ct.textContent = countIn(f.id) + ' ›';
-    d.append(ic, nm, ct);
+    const mo = document.createElement('button'); mo.className = 'fmore'; mo.textContent = '⋯'; mo.title = 'Επιλογές';
+    mo.onclick = ev => { ev.stopPropagation(); openFolderMenu(f.id, ev); };
+    d.append(ic, nm, ct, mo);
     d.onclick = () => { setCurrent(f.id); render(); };
     d.dataset.dnd = 'folder'; d.dataset.id = f.id;
     attachMenu(d, ev => openFolderMenu(f.id, ev), false, { kind: 'folder', id: f.id });
@@ -479,7 +487,7 @@ function attachMenu(el, open, isNote, dragInfo) {
     if (editing(e) || drag) return;
     e.preventDefault(); e.stopPropagation(); open({ x: e.clientX, y: e.clientY });
   });
-  // iPhone: παρατεταμένο πάτημα = μενού. Αν μετά κουνήσεις το δάχτυλο χωρίς να το σηκώσεις = σύρσιμο.
+  // iPhone: παρατεταμένο πάτημα και μετά κίνηση του δαχτύλου = σύρσιμο. Δεξί κλικ (Mac) = μενού.
   let timer = null, sx = 0, sy = 0, armed = false;
   el.addEventListener('touchstart', e => {
     armed = false;
@@ -487,20 +495,22 @@ function attachMenu(el, open, isNote, dragInfo) {
     const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      timer = null; suppressClick = true; armed = !!dragInfo;
+      timer = null; suppressClick = true;
       if (navigator.vibrate) navigator.vibrate(15);
       if (document.activeElement) document.activeElement.blur();
-      open({ x: sx, y: sy });
+      // Παρατεταμένο πάτημα = «σηκώνει» το στοιχείο για σύρσιμο. Το μενού ανοίγει από το ⋯.
+      if (dragInfo) { armed = true; el.classList.add('lifted'); }
+      else open({ x: sx, y: sy });
     }, 500);
   }, { passive: true });
   el.addEventListener('touchmove', e => {
     const t = e.touches[0];
     if (timer && (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10)) { clearTimeout(timer); timer = null; }
-    if (armed && !drag && (Math.abs(t.clientX - sx) > 8 || Math.abs(t.clientY - sy) > 8)) { hideMenu(); startDrag(el, dragInfo, sx, sy); }
+    if (armed && !drag && (Math.abs(t.clientX - sx) > 8 || Math.abs(t.clientY - sy) > 8)) { el.classList.remove('lifted'); startDrag(el, dragInfo, sx, sy); }
     if (drag) { e.preventDefault(); moveDrag(t.clientX, t.clientY); }
   }, { passive: false });
   const endTouch = e => {
-    armed = false;
+    armed = false; el.classList.remove('lifted');
     if (timer) { clearTimeout(timer); timer = null; }
     else if (suppressClick) { e.preventDefault(); setTimeout(() => suppressClick = false, 400); }
     if (drag) endDrag(e.type === 'touchend');
