@@ -44,6 +44,14 @@
   .note textarea { width: 100%; border: none; resize: none; font-size: 16px; font-family: inherit; min-height: 70px; background: transparent; }
   .note input:focus, .note textarea:focus { outline: none; }
   .note .bar { display: flex; align-items: center; gap: 8px; }
+  /* Προβολή: μόνο ανάγνωση, χωρίς επιλογή κειμένου. Επεξεργασία μόνο από ⋯ → Επεξεργασία */
+  .note.view { -webkit-user-select: none; user-select: none; cursor: default; }
+  .note .vt { font-size: 17px; font-weight: 600; padding: 0 0 6px; overflow-wrap: anywhere; }
+  .note .vb { font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 24px; padding: 2px 0 8px; }
+  .note .empty { color: #999; font-style: italic; }
+  .note.editing { box-shadow: 0 0 0 2px #3b5bdb; }
+  .note .done { margin-left: auto; background: #3b5bdb; color: white; border: none; border-radius: 8px; padding: 6px 14px; font-size: 14px; font-weight: 600; }
+  .note.editing .more { margin-left: 0; }
   .del { color: #c92a2a; background: none; border: none; font-size: 14px; padding: 4px 0; }
   #empty { color: #666; text-align: center; padding: 30px 10px; }
   .tools { display: flex; gap: 8px; margin-top: 14px; }
@@ -75,6 +83,7 @@
     .sub .ct, #empty, #ctx .hd { color: #98989f; }
     .note .more, .fmore { color: #6e6e73; }
     .note input.ttl::placeholder { color: #6e6e73; }
+    .note.editing { box-shadow: 0 0 0 2px #7c95ff; } .note .done { background: #7c95ff; color: #000; } .note .empty { color: #6e6e73; }
     #ctx .hd { border-bottom-color: #333; }
     #ctx button { color: #e8e8ed; border-bottom-color: #2c2c2e; }
     #ptr { color: #7c95ff; }
@@ -111,16 +120,16 @@
 </head>
 <body>
 <header><button onclick="toggleMenu()">☰</button><span id="title">Σημειώσεις</span><span id="status"></span><button onclick="load()" title="Ανανέωση">⟳</button></header>
- 
+ 
 <div id="ptr">↓ Τράβα για ανανέωση</div>
- 
+ 
 <div id="menu">
   <h3>Φάκελοι</h3>
   <div id="tree"></div>
   <button class="add" onclick="addFolder(null)">+ Νέος φάκελος</button>
 </div>
 <div id="menuShade" onclick="toggleMenu()"></div>
- 
+ 
 <div id="content">
   <div id="folderBar">
     <button id="backBtn" onclick="goBack()" title="Πίσω">←</button>
@@ -152,7 +161,7 @@ function fetchWithTimeout(url, opts = {}) {
   return fetch(url, { ...opts, signal: ctl.signal }).finally(() => clearTimeout(t));
 }
 const db = window.supabase ? supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { global: { fetch: fetchWithTimeout } }) : null;
- 
+ 
 // ---------- Τοπική αποθήκευση (λειτουργία χωρίς ίντερνετ) ----------
 // cache: τελευταίο αντίγραφο φακέλων/σημειώσεων στο κινητό, για να ανοίγει χωρίς ίντερνετ.
 // outbox: αλλαγές που δεν έχουν σταλεί ακόμα στο Supabase, με τη σειρά που έγιναν.
@@ -169,7 +178,7 @@ let inflight = 0;          // αιτήματα προς Supabase που δεν �
 let online = navigator.onLine;
 let lastJSON = '';
 let loadedOnce = !!cached;
- 
+ 
 function setStatus(t) { document.getElementById('status').textContent = t; }
 function busy() { return outbox.length > 0 || inflight > 0 || uploading > 0; }
 function uuid() { return crypto.randomUUID(); }
@@ -185,7 +194,7 @@ function updateStatus() {
   else if (n || inflight) setStatus('Αποθήκευση...');
   else setStatus('Αποθηκευμένο');
 }
- 
+ 
 // Βάζει μια αλλαγή στην ουρά. Συνεχόμενες αλλαγές στην ίδια σημείωση γίνονται μία.
 // Ό,τι έχει ήδη σταλεί (sent) δεν το αγγίζουμε.
 function queue(t, op, id, data) {
@@ -203,10 +212,10 @@ function queue(t, op, id, data) {
 }
 // Πέτα από την ουρά ό,τι δεν έχει σταλεί για αυτά τα id (π.χ. σημειώσεις φακέλου που σβήστηκε)
 function dropQueued(ids) { outbox = outbox.filter(o => o.sent || !ids.has(o.id)); }
- 
+ 
 let flushTimer = null, flushing = false;
 function scheduleFlush(ms = 600) { clearTimeout(flushTimer); flushTimer = setTimeout(flush, ms); }
- 
+ 
 // Στέλνει την ουρά στο Supabase, μία αλλαγή τη φορά. Αν κοπεί το ίντερνετ, σταματά και ξαναδοκιμάζει αργότερα.
 async function flush() {
   clearTimeout(flushTimer);
@@ -241,7 +250,7 @@ async function flush() {
   } finally { flushing = false; updateStatus(); }
 }
 function isNetErr(e, status) { return !status || /fetch|network|abort|load failed/i.test(e.message || ''); }
- 
+ 
 // ---------- Βοηθητικά δέντρου ----------
 // Σειρά: ό,τι δεν έχει μετακινηθεί ποτέ (sort κενό) μπαίνει πρώτο, με την παλιά σειρά
 // (φάκελοι αλφαβητικά, σημειώσεις με τη σειρά που φτιάχτηκαν). Μετά όσα έχουν sort.
@@ -275,7 +284,7 @@ function goBack() {
   while (navHistory.length) {
     const id = navHistory.pop();
     if (folder(id) && id !== currentId) {
-      currentId = id; localStorage.setItem('currentFolder', id);
+      currentId = id; editingId = null; localStorage.setItem('currentFolder', id);
       let f = folder(id); while (f && f.parent_id) { expanded.add(f.parent_id); f = folder(f.parent_id); }
       saveExpanded(); render(); return;
     }
@@ -283,6 +292,7 @@ function goBack() {
   render();
 }
 function setCurrent(id) {
+  if (id !== currentId) editingId = null;
   if (currentId && id !== currentId) { navHistory.push(currentId); if (navHistory.length > 50) navHistory.shift(); }
   currentId = id;
   localStorage.setItem('currentFolder', id || '');
@@ -291,7 +301,7 @@ function setCurrent(id) {
   saveExpanded();
 }
 function saveExpanded() { localStorage.setItem('expanded', JSON.stringify([...expanded])); }
- 
+ 
 // ---------- Φόρτωση ----------
 let loading = false;
 async function load() {
@@ -322,10 +332,10 @@ async function load() {
     updateStatus();
   } finally { loading = false; }
 }
- 
+ 
 window.addEventListener('online', () => { online = true; load(); });
 window.addEventListener('offline', () => { online = false; updateStatus(); });
- 
+ 
 // Ξαναφόρτωση κάθε φορά που ανοίγεις την εφαρμογή ή γυρνάς σε αυτήν
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 window.addEventListener('pageshow', e => { if (e.persisted) load(); });
@@ -358,25 +368,25 @@ window.addEventListener('focus', () => load());
     ptr.style.height = '0';
   });
 })();
- 
+ 
 // Και κάθε 30 δευτερόλεπτα όσο είναι ανοιχτή, αν δεν γράφεις εκείνη τη στιγμή
 setInterval(() => {
   const a = document.activeElement;
   if (!document.hidden && !(a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT'))) load();
 }, 30000);
- 
+ 
 // ---------- Αποθήκευση ----------
 // Κάθε αλλαγή γράφεται αμέσως στο κινητό και μπαίνει στην ουρά για το Supabase.
 function saveNote(n) {
   n.updated_at = new Date().toISOString();
   queue('notes', 'update', n.id, { title: n.title, body: n.body, folder_id: n.folder_id, updated_at: n.updated_at });
 }
- 
+ 
 // ---------- Εμφάνιση ----------
 function toggleMenu() { document.getElementById('menu').classList.toggle('open'); }
- 
+ 
 function countIn(id) { const ids = new Set(descendants(id)); return notes.filter(n => ids.has(n.folder_id)).length + files.filter(x => ids.has(x.folder_id)).length; }
- 
+ 
 function renderTree(pid, depth, el) {
   children(pid).forEach(f => {
     const kids = children(f.id);
@@ -400,19 +410,19 @@ function renderTree(pid, depth, el) {
     if (kids.length && expanded.has(f.id)) renderTree(f.id, depth + 1, el);
   });
 }
- 
+ 
 function render() {
   if (!folder(currentId)) { const first = children(null)[0]; currentId = first ? first.id : null; }
   const has = !!currentId;
   document.getElementById('title').textContent = has ? path(currentId).join(' › ') : 'Σημειώσεις';
   document.getElementById('folderBar').style.display = has ? '' : 'none';
   document.getElementById('empty').style.display = has || busy() || !loadedOnce ? 'none' : '';
- 
+ 
   document.getElementById('backBtn').disabled = !navHistory.some(id => folder(id) && id !== currentId);
   const tree = document.getElementById('tree');
   tree.innerHTML = '';
   renderTree(null, 0, tree);
- 
+ 
   // Υποφάκελοι του τρέχοντος φακέλου, πάνω από τις σημειώσεις
   const subs = document.getElementById('subs');
   subs.innerHTML = '';
@@ -430,7 +440,7 @@ function render() {
     attachMenu(d, ev => openFolderMenu(f.id, ev), false, { kind: 'folder', id: f.id });
     subs.appendChild(d);
   });
- 
+ 
   // Αρχεία (PDF, φωτογραφίες), ανάμεσα σε υποφακέλους και σημειώσεις
   const fl = document.getElementById('files');
   fl.innerHTML = '';
@@ -462,18 +472,30 @@ function render() {
     fl.appendChild(d);
   });
   if (has) { prefetchUrls(filesIn(currentId)); setTimeout(backfillPreviews, 1500); }
- 
+ 
   const ns = document.getElementById('notes');
   ns.innerHTML = '';
   notesIn(currentId).forEach(n => {
     const box = document.createElement('div');
-    box.className = 'note';
-    const ti = document.createElement('input');
-    ti.className = 'ttl'; ti.placeholder = 'Τίτλος'; ti.value = n.title || '';
-    ti.oninput = () => { n.title = ti.value; saveNote(n); };
-    const ta = document.createElement('textarea');
-    ta.value = n.body || '';
-    ta.oninput = () => { n.body = ta.value; saveNote(n); };
+    const ed = n.id === editingId;
+    box.className = 'note ' + (ed ? 'editing' : 'view');
+    let parts;
+    if (ed) { // λειτουργία επεξεργασίας
+      const ti = document.createElement('input');
+      ti.className = 'ttl'; ti.placeholder = 'Τίτλος'; ti.value = n.title || '';
+      ti.oninput = () => { n.title = ti.value; saveNote(n); };
+      const ta = document.createElement('textarea');
+      ta.value = n.body || ''; ta.placeholder = 'Γράψε εδώ...';
+      const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.max(70, ta.scrollHeight) + 'px'; };
+      ta.oninput = () => { n.body = ta.value; saveNote(n); grow(); };
+      requestAnimationFrame(grow);
+      parts = [ti, ta];
+    } else {  // προβολή: απλό κείμενο
+      const vt = document.createElement('div'); vt.className = 'vt'; vt.textContent = n.title || '';
+      const vb = document.createElement('div'); vb.className = 'vb'; vb.textContent = n.body || '';
+      if (!n.title && !n.body) { vb.textContent = 'Κενή σημείωση'; vb.classList.add('empty'); }
+      parts = n.title ? [vt, vb] : [vb];
+    }
     const bar = document.createElement('div');
     bar.className = 'bar';
     const b = document.createElement('button');
@@ -482,29 +504,51 @@ function render() {
     const more = document.createElement('button');
     more.className = 'more'; more.textContent = '⋯'; more.title = 'Επιλογές';
     more.onclick = ev => openNoteMenu(n, ev);
-    bar.append(b, more);
-    box.append(ti, ta, bar);
+    if (ed) {
+      const done = document.createElement('button');
+      done.className = 'done'; done.textContent = 'Τέλος';
+      done.onclick = () => stopEditing();
+      bar.append(b, done, more);
+    } else bar.append(b, more);
+    box.append(...parts, bar);
     box.dataset.dnd = 'note'; box.dataset.id = n.id;
     attachMenu(box, ev => openNoteMenu(n, ev), true, { kind: 'note', id: n.id });
     ns.appendChild(box);
   });
 }
- 
+ 
+// ---------- Επεξεργασία σημείωσης ----------
+let editingId = null; // η σημείωση που επεξεργάζεσαι τώρα (μόνο μία κάθε φορά)
+function editNote(n, focusTitle) {
+  editingId = n.id; render();
+  const box = document.querySelector('#notes .note.editing');
+  if (!box) return;
+  const el = focusTitle || !(n.title || n.body) ? box.querySelector('input.ttl') : box.querySelector('textarea');
+  el.focus();
+  if (el.tagName === 'TEXTAREA') el.setSelectionRange(el.value.length, el.value.length);
+  box.scrollIntoView({ block: 'nearest' });
+}
+function stopEditing() {
+  if (!editingId) return;
+  editingId = null;
+  if (document.activeElement) document.activeElement.blur();
+  render();
+}
+ 
 // ---------- Ενέργειες ----------
 async function addNote() {
   const n = { id: uuid(), folder_id: currentId, title: '', body: '', sort: endSort(notesIn(currentId)), created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
-  notes.push(n); render();
-  const inputs = document.querySelectorAll('#notes input.ttl');
-  if (inputs.length) inputs[inputs.length - 1].focus();
+  notes.push(n);
   queue('notes', 'insert', n.id, { ...n });
+  editNote(n, true); // νέα σημείωση: ανοίγει κατευθείαν για γράψιμο
 }
- 
+ 
 async function deleteNote(n) {
   if (!confirm('Διαγραφή της σημείωσης «' + (n.title || n.body.slice(0, 30)) + '»;')) return;
   notes = notes.filter(x => x !== n); render();
   queue('notes', 'delete', n.id);
 }
- 
+ 
 async function addFolder(parentId) {
   const name = (prompt(parentId ? 'Όνομα υποφακέλου στο «' + folder(parentId).name + '»;' : 'Όνομα φακέλου;') || '').trim();
   if (!name) return;
@@ -516,7 +560,7 @@ async function addFolder(parentId) {
   render();
   queue('folders', 'insert', f.id, { ...f });
 }
- 
+ 
 async function renameFolder(id) {
   const f = folder(id); if (!f) return;
   const name = (prompt('Νέο όνομα:', f.name) || '').trim();
@@ -524,7 +568,7 @@ async function renameFolder(id) {
   f.name = name; render();
   queue('folders', 'update', f.id, { name });
 }
- 
+ 
 async function deleteFolder(id) {
   const f = folder(id); if (!f) return;
   const ids = descendants(f.id);
@@ -546,7 +590,7 @@ async function deleteFolder(id) {
   if (fx.length) queue('storage', 'remove', null, { paths: fx.flatMap(x => [x.path, x.preview]).filter(Boolean) });
   fx.forEach(forgetPreview);
 }
- 
+ 
 // ---------- Μενού (παρατεταμένο πάτημα / δεξί κλικ) ----------
 let suppressClick = false;
 // Στο iPhone το δεξί κλικ δεν υπάρχει, οπότε μετράμε το παρατεταμένο πάτημα (0,5 δευτ.).
@@ -603,7 +647,7 @@ function attachMenu(el, open, isNote, dragInfo) {
     addEventListener('mousemove', mm); addEventListener('mouseup', mu);
   });
 }
- 
+ 
 // ---------- Σύρσιμο (drag & drop) ----------
 // Σημείωση πάνω σε σημείωση: αλλάζει σειρά. Πάνω σε φάκελο: μπαίνει μέσα.
 // Φάκελος πάνω σε φάκελο: πάνω/κάτω άκρη = σειρά, μέση = μέσα. Η ζώνη ⬆ = στον γονικό φάκελο.
@@ -685,7 +729,7 @@ function applyDrop(kind, id, t) {
   if (!isNote && newParent) { expanded.add(newParent); saveExpanded(); }
   saveLocal(); render();
 }
- 
+ 
 function showMenu(header, items, pos) {
   const m = document.getElementById('ctx'), shade = document.getElementById('ctxShade');
   m.innerHTML = '';
@@ -711,7 +755,7 @@ document.getElementById('ctxShade').addEventListener('click', hideMenu);
 document.getElementById('ctxShade').addEventListener('contextmenu', e => { e.preventDefault(); hideMenu(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hideMenu(); });
 window.addEventListener('scroll', hideMenu);
- 
+ 
 // barOnly: το κουμπί ⋯ του ανοιχτού φακέλου, χωρίς «Άνοιγμα» και «Νέος υποφάκελος»
 function openFolderMenu(id, pos, barOnly) {
   const f = folder(id); if (!f) return;
@@ -735,22 +779,23 @@ function openAddMenu(pos) {
 }
 function openNoteMenu(n, pos) {
   showMenu('📝 ' + (n.title || n.body.split('\n')[0] || 'Σημείωση χωρίς τίτλο'), [
+    n.id === editingId ? ['✓ Τέλος επεξεργασίας', () => stopEditing()] : ['✏️ Επεξεργασία', () => editNote(n)],
     ['Μετονομασία', () => renameNote(n)],
     ['Κατέβασμα (.txt)', () => downloadNote(n)],
     ['Διαγραφή', () => deleteNote(n), true]
   ], pos);
 }
- 
+ 
 function renameNote(n) {
   const t = prompt('Νέος τίτλος σημείωσης:', n.title || '');
   if (t === null) return;
   n.title = t.trim(); saveNote(n); render();
 }
- 
+ 
 // ---------- Κατέβασμα ----------
 function safeName(s) { return (s || '').replace(/[\/\\:*?"<>|\n\r\t]/g, '_').trim().slice(0, 80) || 'Χωρίς τίτλο'; }
 function noteText(n) { return (n.title ? n.title + '\n\n' : '') + (n.body || ''); }
- 
+ 
 // Στο κινητό ανοίγει το μενού κοινοποίησης (Αποθήκευση στα Αρχεία), στον υπολογιστή κατεβαίνει κανονικά.
 function deliver(blob, filename) {
   const file = new File([blob], filename, { type: blob.type });
@@ -767,11 +812,11 @@ function saveAs(blob, filename) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
- 
+ 
 function downloadNote(n) {
   deliver(new Blob([noteText(n)], { type: 'text/plain;charset=utf-8' }), safeName(n.title || n.body.split('\n')[0]) + '.txt');
 }
- 
+ 
 async function downloadFolder(id) {
   const out = [], atts = [];
   const walk = (fid, prefix) => {
@@ -794,7 +839,7 @@ async function downloadFolder(id) {
   updateStatus();
   deliver(makeZip(out), root + '.zip');
 }
- 
+ 
 // ---------- Αρχεία: PDF και φωτογραφίες ----------
 function isPdf(x) { return x.mime === 'application/pdf' || /\.pdf$/i.test(x.name); }
 function fmtSize(b) { return b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
@@ -815,7 +860,7 @@ async function resizeImg(blob, max, q) {
   return new Promise(r => c.toBlob(r, 'image/jpeg', q));
 }
 const toDataURL = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
- 
+ 
 // Ανεβάζει τα αρχεία που διάλεξες στον ανοιχτό φάκελο. Οι φωτογραφίες μικραίνουν (έως 2400 px),
 // για να ανεβαίνουν γρήγορα και να μη γεμίζει ο χώρος. Κάθε αρχείο κρατά και μια μικρή εικόνα προεπισκόπησης.
 async function uploadFiles(inp) {
@@ -858,7 +903,7 @@ async function uploadFiles(inp) {
   }
   updateStatus();
 }
- 
+ 
 // Προσωρινά links (1 ώρα) για να ανοίγουν αμέσως τα αρχεία του φακέλου που βλέπεις
 const urls = new Map(); // path -> { url, until }
 async function prefetchUrls(list) {
@@ -875,7 +920,7 @@ async function urlOf(x) {
   urls.set(x.path, { url: data.signedUrl, until: Date.now() + 3500000 });
   return data.signedUrl;
 }
- 
+ 
 function openFile(x) {
   const ready = urls.get(x.path), fresh = ready && ready.until > Date.now() ? ready.url : null;
   if (!isPdf(x)) { // φωτογραφία: ανοίγει μέσα στην εφαρμογή
@@ -925,7 +970,7 @@ function showPreview(x, im) {
 function forgetPreview(x) {
   [x.preview, x.path].forEach(p => { if (!p) return; const u = previewObj.get(p); if (u) URL.revokeObjectURL(u); previewObj.delete(p); caches.open(PV_CACHE).then(c => c.delete(pvKey(p))).catch(() => {}); });
 }
- 
+ 
 // pdf.js (από το jsdelivr) φορτώνεται μόνο όταν χρειαστεί
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/';
 let pdfjsP = null;
@@ -981,10 +1026,10 @@ async function backfillPreviews() {
   finally { pvBusy = false; }
   setTimeout(backfillPreviews, 300);
 }
- 
+ 
 function closeViewer() { const v = document.getElementById('viewer'); v.classList.remove('open'); v.querySelector('img').src = ''; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeViewer(); });
- 
+ 
 function openFileMenu(x, pos) {
   showMenu((isPdf(x) ? '📄 ' : '🖼 ') + x.name, [
     ['Άνοιγμα', () => openFile(x)],
@@ -1016,7 +1061,7 @@ function deleteFile(x) {
   queue('storage', 'remove', null, { paths: [x.path, x.preview].filter(Boolean) });
   forgetPreview(x);
 }
- 
+ 
 // Μικρό πρόγραμμα δημιουργίας .zip (χωρίς συμπίεση), για να μη χρειάζεται εξωτερική βιβλιοθήκη
 const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(d) { let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = CRC_T[(c ^ d[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
@@ -1048,7 +1093,7 @@ function makeZip(files) {
   e.setUint32(12, cSize, true); e.setUint32(16, offset, true);
   return new Blob([...parts, ...central, e.buffer], { type: 'application/zip' });
 }
- 
+ 
 function exportData() {
   const blob = new Blob([JSON.stringify({ version: 2, exported_at: new Date().toISOString(), folders, notes }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -1056,7 +1101,7 @@ function exportData() {
   a.download = 'simeioseis-backup-' + new Date().toISOString().slice(0, 10) + '.json';
   a.click();
 }
- 
+ 
 // Η επαναφορά ΠΡΟΣΘΕΤΕΙ ή ενημερώνει, δεν σβήνει ό,τι υπάρχει ήδη.
 // Δέχεται και το παλιό αρχείο { current, courses } της προηγούμενης έκδοσης.
 function importData(e) {
@@ -1085,14 +1130,14 @@ function importData(e) {
   };
   r.readAsText(e.target.files[0]);
 }
- 
+ 
 // Πρώτα δείξε ό,τι είναι αποθηκευμένο στο κινητό, μετά συγχρόνισε
 render(); updateStatus();
 load();
- 
+ 
 // Service worker: κρατά την ίδια την εφαρμογή στο κινητό, ώστε να ανοίγει και χωρίς ίντερνετ
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
 </script>
 </body>
 </html>
- 
+ 
