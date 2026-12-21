@@ -45,8 +45,8 @@
   .note { position: relative; background: white; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
   .note.view { padding-right: 34px; }
   .note input.ttl { width: 100%; border: none; font-size: 17px; font-weight: 600; font-family: inherit; padding: 0 0 6px; background: transparent; }
-  .note textarea { width: 100%; border: none; resize: none; font-size: 16px; font-family: inherit; min-height: 70px; background: transparent; }
-  .note input:focus, .note textarea:focus { outline: none; }
+  .note .ed { width: 100%; font-size: 16px; line-height: 1.35; min-height: 44px; padding: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  .note input:focus, .note .ed:focus { outline: none; }
   .note .bar { display: flex; align-items: center; gap: 8px; }
   /* Προβολή: μόνο ανάγνωση, χωρίς επιλογή κειμένου. Επεξεργασία μόνο από ⋯ → Επεξεργασία */
   .note.view { -webkit-user-select: none; user-select: none; cursor: default; }
@@ -74,7 +74,7 @@
   #ctx button:last-child { border-bottom: none; }
   #ctx button.danger { color: #c92a2a; }
   #ctxShade { position: fixed; inset: 0; z-index: 29; display: none; }
-  .note input.ttl, .note textarea { color: inherit; }
+  .note input.ttl { color: inherit; }
   /* Σκοτεινό θέμα: ακολουθεί αυτόματα τη ρύθμιση του iPhone / Mac */
   @media (prefers-color-scheme: dark) {
     body { background: #000; color: #e8e8ed; }
@@ -213,6 +213,19 @@
   .note.view.hastick { padding-right: 66px; }
   .note .tick { position: absolute; right: 38px; bottom: 9px; width: 20px; height: 20px; border-radius: 6px; background: var(--ck); display: flex; align-items: center; justify-content: center; }
   .note .tick::after { content: ''; width: 5px; height: 10px; margin-top: -3px; border: solid var(--ckTick); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+ 
+  /* ===== Μορφοποίηση κειμένου: μικρή μπάρα που φαίνεται μόνο όταν επιλέξεις κείμενο στην επεξεργασία ===== */
+  body { --mk: #ffe45c; --mkText: #222; --fb: #fff; --fbText: #222; --fbLine: transparent; --fbOn: #3b5bdb; --fbOnText: #fff; }
+  @media (prefers-color-scheme: dark) { body { --mk: #f5d547; --mkText: #1a1a1a; --fb: #2c2c2e; --fbText: #e8e8ed; --fbOn: #7c95ff; --fbOnText: #000; } }
+  body.neon { --mk: #ff2bd6; --mkText: #0b0214; --fb: #0d0619; --fbText: #eae6ff; --fbLine: var(--c1); --fbOn: var(--c1); --fbOnText: #05010c; }
+  body.xmas { --mk: #f2c14e; --mkText: #1d2433; --fb: var(--paper); --fbText: #1d2433; --fbLine: var(--gold); --fbOn: var(--red); --fbOnText: #fff; }
+  .note mark { background: var(--mk); color: var(--mkText); text-shadow: none; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .note .h { font-size: 1.3em; font-weight: 700; line-height: 1.3; }
+  #fmt { position: fixed; display: none; z-index: 28; gap: 2px; padding: 4px; border-radius: 12px; background: var(--fb); border: 1px solid var(--fbLine); box-shadow: 0 4px 18px rgba(0,0,0,.3); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  #fmt button { width: 42px; height: 38px; padding: 0; border: none; border-radius: 9px; background: none; color: var(--fbText); font: 600 17px/1 -apple-system, sans-serif; }
+  #fmt button.on { background: var(--fbOn); color: var(--fbOnText); }
+  #fmt i { font-family: Georgia, serif; }
+  #fmt mark { background: var(--mk); color: var(--mkText); border-radius: 3px; padding: 1px 5px; }
 </style>
 </head>
 <body>
@@ -246,6 +259,7 @@
     <input type="file" id="file" accept=".json" style="display:none" onchange="importData(event)">
   </div>
 </div>
+<div id="fmt" role="toolbar" aria-label="Μορφοποίηση"></div>
 <div id="ctxShade"></div>
 <div id="ctx"></div>
 <canvas id="snow"></canvas>
@@ -445,7 +459,7 @@ window.addEventListener('focus', () => load());
   let startY = null, dist = 0;
   const sc = document.getElementById('content');
   document.addEventListener('touchstart', e => {
-    if (sc.scrollTop <= 0 && !drag && !document.getElementById('menu').classList.contains('open') && !e.target.closest('#ctx, #viewer, textarea')) {
+    if (sc.scrollTop <= 0 && !drag && !document.getElementById('menu').classList.contains('open') && !e.target.closest('#ctx, #viewer, .ed, #fmt')) {
       startY = e.touches[0].clientY; dist = 0; ptr.style.transition = 'none';
     } else startY = null;
   }, { passive: true });
@@ -473,14 +487,14 @@ window.addEventListener('focus', () => load());
 // Και κάθε 30 δευτερόλεπτα όσο είναι ανοιχτή, αν δεν γράφεις εκείνη τη στιγμή
 setInterval(() => {
   const a = document.activeElement;
-  if (!document.hidden && !(a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT'))) load();
+  if (!document.hidden && !(a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT' || a.isContentEditable))) load();
 }, 30000);
  
 // ---------- Αποθήκευση ----------
 // Κάθε αλλαγή γράφεται αμέσως στο κινητό και μπαίνει στην ουρά για το Supabase.
 function saveNote(n) {
   n.updated_at = new Date().toISOString();
-  queue('notes', 'update', n.id, { title: n.title, body: n.body, folder_id: n.folder_id, updated_at: n.updated_at });
+  queue('notes', 'update', n.id, { title: n.title, body: n.body, fmt: n.fmt || null, folder_id: n.folder_id, updated_at: n.updated_at });
 }
  
 // Τικ «έγινε» σε ολόκληρη τη σημείωση: true = έχει τικ, null = δεν έχει (δεν φαίνεται τίποτα)
@@ -591,15 +605,10 @@ function render() {
       const ti = document.createElement('input');
       ti.className = 'ttl'; ti.value = n.title || '';
       ti.oninput = () => { n.title = ti.value; saveNote(n); };
-      const ta = document.createElement('textarea');
-      ta.value = n.body || '';
-      const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.max(44, ta.scrollHeight) + 'px'; };
-      ta.oninput = () => { n.body = ta.value; saveNote(n); grow(); };
-      requestAnimationFrame(grow);
-      parts = [ti, ta];
+      parts = [ti, makeEditor(n)];
     } else {  // προβολή: απλό κείμενο
       const vt = document.createElement('div'); vt.className = 'vt'; vt.textContent = n.title || '';
-      const vb = document.createElement('div'); vb.className = 'vb'; vb.textContent = n.body || '';
+      const vb = document.createElement('div'); vb.className = 'vb'; fillText(vb, n);
       if (!n.title && !n.body) { vb.textContent = 'Κενή σημείωση'; vb.classList.add('empty'); }
       parts = n.title && n.body ? [vt, vb] : n.title ? [vt] : [vb]; // ό,τι λείπει δεν εμφανίζεται καθόλου
     }
@@ -633,17 +642,265 @@ function editNote(n, focusTitle) {
   editingId = n.id; render();
   const box = document.querySelector('#notes .note.editing');
   if (!box) return;
-  const el = focusTitle || !(n.title || n.body) ? box.querySelector('input.ttl') : box.querySelector('textarea');
+  const el = focusTitle || !(n.title || n.body) ? box.querySelector('input.ttl') : box.querySelector('.ed');
   el.focus();
-  if (el.tagName === 'TEXTAREA') el.setSelectionRange(el.value.length, el.value.length);
+  if (el.isContentEditable) setSel(el, (n.body || '').length, (n.body || '').length);
   box.scrollIntoView({ block: 'nearest' });
 }
 function stopEditing() {
   if (!editingId) return;
-  editingId = null;
+  editingId = null; hideFmt();
   if (document.activeElement) document.activeElement.blur();
   render();
 }
+ 
+// ---------- Μορφοποίηση κειμένου ----------
+// Το n.body μένει ΠΑΝΤΑ σκέτο κείμενο (για .txt, offline και παλιές σημειώσεις).
+// Η μορφή είναι χωριστά στο n.fmt: { n: μήκος του body, r: [[από, έως, 'bium'], ...], h: [γραμμές-επικεφαλίδες] }
+// b έντονα, i πλάγια, u υπογράμμιση, m μαρκαδόρος. null = καμία μορφοποίηση.
+const MARKS = { b: 1, i: 2, u: 4, m: 8 };
+const TAG_MARK = { B: 1, STRONG: 1, I: 2, EM: 2, U: 4, MARK: 8 };
+ 
+// Μοντέλο: { text, a: μορφή ανά χαρακτήρα, h: Set με γραμμές-επικεφαλίδες }
+function readFmt(n) {
+  const text = n.body || '', a = new Array(text.length).fill(0), h = new Set(), f = n.fmt;
+  if (f && f.n === text.length) { // αν το κείμενο άλλαξε από παλιά έκδοση, αγνόησε τη μορφή
+    (f.r || []).forEach(([s, e, k]) => { for (let i = s; i < Math.min(e, text.length); i++) for (const c of k) a[i] |= MARKS[c] || 0; });
+    (f.h || []).forEach(l => h.add(l));
+  }
+  return { text, a, h };
+}
+function writeFmt(m) {
+  const r = [], lines = m.text.split('\n');
+  for (let i = 0; i < m.text.length;) {
+    let j = i + 1;
+    while (j < m.text.length && m.a[j] === m.a[i]) j++;
+    if (m.a[i]) r.push([i, j, Object.keys(MARKS).filter(k => m.a[i] & MARKS[k]).join('')]);
+    i = j;
+  }
+  const h = [...m.h].filter(l => lines[l]).sort((x, y) => x - y);
+  return r.length || h.length ? { n: m.text.length, r, h } : null;
+}
+// Κάθε γραμμή γίνεται ένα <div>. Το κείμενο μπαίνει πάντα ως κείμενο, ποτέ ως HTML.
+function drawLines(el, m) {
+  el.textContent = '';
+  let p = 0;
+  m.text.split('\n').forEach((line, l) => {
+    const d = document.createElement('div');
+    if (m.h.has(l)) d.className = 'h';
+    for (let i = 0; i < line.length;) {
+      const k = m.a[p + i]; let j = i + 1;
+      while (j < line.length && m.a[p + j] === k) j++;
+      let node = document.createTextNode(line.slice(i, j));
+      for (const t of ['U', 'I', 'B', 'MARK']) if (k & TAG_MARK[t]) { const w = document.createElement(t); w.appendChild(node); node = w; }
+      d.appendChild(node); i = j;
+    }
+    if (!line) d.appendChild(document.createElement('br'));
+    el.appendChild(d); p += line.length + 1;
+  });
+}
+function fillText(el, n) { n.fmt ? drawLines(el, readFmt(n)) : el.textContent = n.body || ''; }
+ 
+// Διαβάζει το κουτί επεξεργασίας πίσω σε μοντέλο. points = σημεία [κόμβος, θέση] που θέλουμε ως αριθμό χαρακτήρα.
+function readEditor(ed, points = []) {
+  let text = ''; const a = [], h = new Set(), pos = points.map(() => null);
+  let fresh = true; // είμαστε στην αρχή γραμμής που μόλις άνοιξε
+  const add = (s, k) => { for (let i = 0; i < s.length; i++) a.push(s[i] === '\n' ? 0 : k); text += s; };
+  const mark = (node, i) => points.forEach(([c, o], x) => { if (c === node && o === i) pos[x] = text.length; });
+  const isBlock = x => x.nodeType === 1 && /^(DIV|P)$/.test(x.tagName);
+  const walk = (node, k) => {
+    if (node.nodeType === 3) {
+      points.forEach(([c, o], x) => { if (c === node) pos[x] = text.length + o; });
+      if (node.data) { add(node.data, k); fresh = false; }
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    if (node.tagName === 'BR') {
+      mark(node, 0);
+      let x = node; // το τελευταίο <br> μιας γραμμής είναι απλώς «κράτημα θέσης»
+      while (x !== ed && !x.nextSibling && !isBlock(x)) x = x.parentNode;
+      if (x !== ed && !isBlock(x) && !isBlock(x.nextSibling)) add('\n', 0);
+      fresh = false; return;
+    }
+    if (isBlock(node)) {
+      if (!fresh) add('\n', 0);
+      fresh = true;
+      if (node.classList.contains('h')) h.add(text.split('\n').length - 1);
+    }
+    k |= TAG_MARK[node.tagName] || 0;
+    const kids = [...node.childNodes];
+    kids.forEach((c, i) => { mark(node, i); walk(c, k); });
+    mark(node, kids.length);
+    if (isBlock(node)) fresh = false;
+  };
+  const kids = [...ed.childNodes];
+  kids.forEach(c => walk(c, 0));
+  return { text, a, h, pos };
+}
+function getSel(ed) {
+  const s = getSelection();
+  if (!s.rangeCount || !ed.contains(s.anchorNode) || !ed.contains(s.focusNode)) return null;
+  const r = s.getRangeAt(0);
+  const norm = (c, o) => c !== ed || !ed.childNodes.length ? [c, o] // σημείο πάνω στο ίδιο το κουτί -> μέσα στη γραμμή
+    : o < ed.childNodes.length ? [ed.childNodes[o], 0] : [ed.lastChild, ed.lastChild.nodeType === 3 ? ed.lastChild.length : ed.lastChild.childNodes.length];
+  const m = readEditor(ed, [norm(r.startContainer, r.startOffset), norm(r.endContainer, r.endOffset)]);
+  const st = m.pos[0] ?? m.text.length, en = m.pos[1] ?? st;
+  return { m, s: Math.min(st, en), e: Math.max(st, en) };
+}
+function setSel(ed, s, e) {
+  const find = (p, start) => {
+    for (const d of ed.children) {
+      const len = d.textContent.length;
+      if (p > len) { p -= len + 1; continue; }
+      const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT); let t, last = null;
+      while ((t = w.nextNode())) { if (p < t.length || (p === t.length && !start)) return [t, p]; p -= t.length; last = t; }
+      return last ? [last, last.length] : [d, 0];
+    }
+    return [ed, ed.childNodes.length];
+  };
+  const a = find(s, s !== e), b = find(e, false);
+  getSelection().setBaseAndExtent(a[0], a[1], b[0], b[1]);
+}
+function lineAt(text, p) { return text.slice(0, p).split('\n').length - 1; }
+ 
+function makeEditor(n) {
+  const ed = document.createElement('div');
+  ed.className = 'ed'; ed.contentEditable = 'true';
+  ed.setAttribute('role', 'textbox'); ed.setAttribute('aria-multiline', 'true'); ed.setAttribute('aria-label', 'Κείμενο σημείωσης');
+  let m = readFmt(n), composing = false;
+  drawLines(ed, m);
+  // Δική μας αναίρεση (Cmd+Z), γιατί ο browser δεν ξέρει τις αλλαγές μορφής
+  let hist = [{ m, s: m.text.length, e: m.text.length }], at = 0, lastType = 0;
+  const store = (next, s, e, typing) => {
+    m = next; n.body = m.text; n.fmt = writeFmt(m); saveNote(n);
+    const now = Date.now(), join = typing && now - lastType < 800 && at > 0;
+    lastType = typing ? now : 0;
+    hist = hist.slice(0, join ? at : at + 1); hist.push({ m, s, e });
+    if (hist.length > 200) hist.shift();
+    at = hist.length - 1;
+  };
+  const show = (next, s, e) => { drawLines(ed, next); setSel(ed, s, e); placeFmt(); };
+  const step = d => {
+    if (!hist[at + d]) return;
+    at += d; lastType = 0;
+    const x = hist[at]; m = x.m; n.body = m.text; n.fmt = writeFmt(m); saveNote(n); show(m, x.s, x.e);
+  };
+  // Βάζει σκέτο κείμενο στη θέση της επιλογής (επικόλληση, Shift+Enter)
+  const insert = str => {
+    const c = getSel(ed); if (!c) return;
+    const o = c.m, l1 = lineAt(o.text, c.s), l2 = lineAt(o.text, c.e), added = str.split('\n').length - 1;
+    const h = new Set(); o.h.forEach(l => { if (l <= l1) h.add(l); else if (l > l2) h.add(l - (l2 - l1) + added); });
+    const k = c.s > 0 && o.text[c.s - 1] !== '\n' ? o.a[c.s - 1] : 0;
+    const next = { text: o.text.slice(0, c.s) + str + o.text.slice(c.e), a: [...o.a.slice(0, c.s), ...[...Array(str.length)].map((_, i) => str[i] === '\n' ? 0 : k), ...o.a.slice(c.e)], h };
+    const p = c.s + str.length;
+    store(next, p, p); show(next, p, p);
+    const sel = getSelection().focusNode, line = sel && (sel.nodeType === 1 ? sel : sel.parentElement);
+    if (line) line.scrollIntoView({ block: 'nearest' });
+  };
+  // Βάζει ή βγάζει μια μορφή στην επιλογή. H = ολόκληρες οι γραμμές που αγγίζει.
+  ed.format = k => {
+    const c = getSel(ed); if (!c || c.s === c.e) return;
+    const next = { text: c.m.text, a: [...c.m.a], h: new Set(c.m.h) }, on = fmtState(c);
+    if (k === 'h') selLines(c).forEach(l => on.h ? next.h.delete(l) : next.h.add(l));
+    else for (let i = c.s; i < c.e; i++) if (next.text[i] !== '\n') next.a[i] = on[k] ? next.a[i] & ~MARKS[k] : next.a[i] | MARKS[k];
+    store(next, c.s, c.e); show(next, c.s, c.e);
+  };
+  const changed = type => {
+    if (type === 'insertParagraph') { // Enter: μια νέα κενή γραμμή ξεκινά πάντα χωρίς μορφή
+      let x = getSelection().anchorNode;
+      while (x && x.parentNode !== ed) x = x.parentNode;
+      if (x && x.nodeType === 1 && !x.textContent) { x.className = ''; x.replaceChildren(document.createElement('br')); getSelection().collapse(x, 0); }
+    }
+    // Ο browser αφήνει δικά του χρώματα/μεγέθη όταν ενώνει γραμμές: κράτα μόνο τη δική μας μορφή
+    ed.querySelectorAll('[style]').forEach(x => x.removeAttribute('style'));
+    const c = getSel(ed), o = c ? c.m : readEditor(ed), s = c ? c.s : o.text.length, e = c ? c.e : s;
+    const next = { text: o.text, a: o.a, h: o.text ? o.h : new Set() };
+    // Κενό αμέσως μετά από μορφοποιημένη λέξη: η μορφή σταματά εκεί και συνεχίζεις με κανονικά γράμματα
+    const ends = type === 'insertText' && s === e && /\s/.test(o.text[s - 1] || '') && o.a[s - 1] && !(o.a[s] & o.a[s - 1]);
+    if (ends) o.a[s - 1] = 0;
+    store(next, s, e, true);
+    const tidy = !ends && o.text && ed.childNodes.length && [...ed.childNodes].every(x => x.tagName === 'DIV' && !x.querySelector('div, p, font, span') && x.childNodes.length);
+    if (!tidy) { drawLines(ed, next); if (document.activeElement === ed) setSel(ed, s, e); }
+  };
+  ed.addEventListener('compositionstart', () => composing = true);
+  ed.addEventListener('compositionend', () => { composing = false; changed(''); });
+  ed.addEventListener('input', e => {
+    if (composing || e.isComposing) { const o = readEditor(ed); n.body = o.text; n.fmt = writeFmt(o); saveNote(n); return; }
+    changed(e.inputType);
+  });
+  const NATIVE = { formatBold: 'b', formatItalic: 'i', formatUnderline: 'u' }; // μενού B/I/U του iPhone
+  ed.addEventListener('beforeinput', e => {
+    const t = e.inputType;
+    if (NATIVE[t]) { e.preventDefault(); ed.format(NATIVE[t]); }
+    else if (/^format/.test(t)) e.preventDefault();
+    else if (t === 'historyUndo') { e.preventDefault(); step(-1); }
+    else if (t === 'historyRedo') { e.preventDefault(); step(1); }
+    else if (t === 'insertLineBreak') { e.preventDefault(); insert('\n'); }
+  });
+  ed.addEventListener('keydown', e => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+    const k = { KeyB: 'b', KeyI: 'i', KeyU: 'u' }[e.code];
+    if (k) { e.preventDefault(); ed.format(k); }
+    else if (e.code === 'KeyZ') { e.preventDefault(); step(e.shiftKey ? 1 : -1); }
+    else if (e.code === 'KeyY') { e.preventDefault(); step(1); }
+  });
+  ed.addEventListener('paste', e => {
+    e.preventDefault();
+    const t = (e.clipboardData.getData('text/plain') || '').replace(/\r\n?/g, '\n');
+    if (t) insert(t);
+  });
+  ed.addEventListener('dragstart', e => e.preventDefault());
+  ed.addEventListener('drop', e => e.preventDefault());
+  return ed;
+}
+ 
+function selLines(c) { // γραμμές που αγγίζει η επιλογή (όχι η επόμενη, αν σταματά ακριβώς στην αρχή της)
+  const l1 = lineAt(c.m.text, c.s), l2 = lineAt(c.m.text, c.e > c.s && c.m.text[c.e - 1] === '\n' ? c.e - 1 : c.e), out = [];
+  const lines = c.m.text.split('\n');
+  for (let l = l1; l <= l2; l++) if (lines[l]) out.push(l);
+  return out;
+}
+function fmtState(c) {
+  const idx = []; for (let i = c.s; i < c.e; i++) if (c.m.text[i] !== '\n') idx.push(i);
+  const st = {}; for (const k in MARKS) st[k] = idx.length > 0 && idx.every(i => c.m.a[i] & MARKS[k]);
+  const ls = selLines(c); st.h = ls.length > 0 && ls.every(l => c.m.h.has(l));
+  return st;
+}
+ 
+// Η μπάρα
+const fmtBar = document.getElementById('fmt');
+[['b', '<b>B</b>', 'Έντονα'], ['i', '<i>I</i>', 'Πλάγια'], ['u', '<u>U</u>', 'Υπογράμμιση'], ['m', '<mark>A</mark>', 'Μαρκαδόρος'], ['h', 'H', 'Επικεφαλίδα']].forEach(([k, html, name]) => {
+  const b = document.createElement('button');
+  b.innerHTML = html; b.title = name; b.dataset.k = k; b.setAttribute('aria-label', name);
+  const run = e => { e.preventDefault(); const ed = document.querySelector('.ed'); if (ed) ed.format(k); };
+  // στο πάτημα, όχι στο άφημα, για να μη χαθεί η επιλογή του κειμένου
+  b.addEventListener('mousedown', e => { if (e.button === 0) run(e); });
+  b.addEventListener('touchstart', run, { passive: false });
+  b.addEventListener('click', e => { if (e.detail === 0) run(e); });
+  fmtBar.appendChild(b);
+});
+function hideFmt() { fmtBar.style.display = 'none'; }
+function placeFmt() {
+  const ed = document.querySelector('.ed'), c = ed && document.activeElement === ed ? getSel(ed) : null;
+  if (!c || c.s === c.e || drag) return hideFmt();
+  const st = fmtState(c);
+  fmtBar.querySelectorAll('button').forEach(b => { b.classList.toggle('on', !!st[b.dataset.k]); b.setAttribute('aria-pressed', !!st[b.dataset.k]); });
+  fmtBar.style.display = 'flex';
+  const r = getSelection().getRangeAt(0).getBoundingClientRect(), w = fmtBar.offsetWidth, hgt = fmtBar.offsetHeight;
+  const vv = window.visualViewport, top = vv ? vv.offsetTop : 0, bottom = vv ? vv.offsetTop + vv.height : innerHeight; // πάνω από το πληκτρολόγιο
+  const box = document.getElementById('content').getBoundingClientRect();
+  if (r.bottom < box.top || r.top > bottom) return hideFmt(); // η επιλογή κύλησε εκτός οθόνης
+  // Στο κινητό από κάτω (από πάνω βγαίνει το μενού Αντιγραφή/Επικόλληση), στον υπολογιστή από πάνω
+  const touch = matchMedia('(pointer: coarse)').matches, below = r.bottom + (touch ? 22 : 8), above = r.top - hgt - (touch ? 60 : 8);
+  const fits = y => y >= Math.max(top, box.top) + 4 && y + hgt <= bottom - 8;
+  const y = [touch ? below : above, touch ? above : below].find(fits) ?? bottom - hgt - 8;
+  fmtBar.style.top = y + 'px';
+  fmtBar.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
+}
+document.addEventListener('selectionchange', placeFmt);
+document.addEventListener('focusout', () => setTimeout(placeFmt, 0));
+document.getElementById('content').addEventListener('scroll', placeFmt);
+if (window.visualViewport) { visualViewport.addEventListener('resize', placeFmt); visualViewport.addEventListener('scroll', placeFmt); }
  
 // ---------- Ενέργειες ----------
 async function addNote() {
@@ -706,7 +963,7 @@ let suppressClick = false;
 // Στο iPhone το δεξί κλικ δεν υπάρχει, οπότε μετράμε το παρατεταμένο πάτημα (0,5 δευτ.).
 // Μέσα σε κουτί κειμένου που γράφεις, αφήνουμε το κανονικό μενού του συστήματος (αντιγραφή, επικόλληση).
 function attachMenu(el, open, isNote, dragInfo) {
-  const editing = e => isNote && e.target === document.activeElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+  const editing = e => isNote && (e.target.closest('.ed') || e.target === document.activeElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName));
   el.addEventListener('contextmenu', e => {
     if (editing(e) || drag) return;
     e.preventDefault(); e.stopPropagation(); open({ x: e.clientX, y: e.clientY });
@@ -744,7 +1001,7 @@ function attachMenu(el, open, isNote, dragInfo) {
   el.addEventListener('click', e => { if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; } }, true);
   // Mac: πάτα και σύρε (σε σημείωση: από το περιθώριο ή τη γραμμή κάτω, όχι μέσα στο κείμενο)
   if (dragInfo) el.addEventListener('mousedown', e => {
-    if (e.button !== 0 || /INPUT|TEXTAREA|BUTTON|SELECT/.test(e.target.tagName)) return;
+    if (e.button !== 0 || /INPUT|TEXTAREA|BUTTON|SELECT/.test(e.target.tagName) || e.target.closest('.ed')) return;
     const x0 = e.clientX, y0 = e.clientY;
     const mm = ev => {
       if (!drag && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { suppressClick = true; startDrag(el, dragInfo, x0, y0); }
