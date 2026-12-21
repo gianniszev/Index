@@ -89,19 +89,93 @@
 <script>
 const SUPABASE_URL = 'https://qhsauhjivgozpavufiak.supabase.co/';
 const SUPABASE_KEY = 'sb_publishable_Aove7h6ba35_Cyy2xgXZ3w_5KSdZJKF';
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// Αν ανοίξει χωρίς ίντερνετ και η βιβλιοθήκη δεν είναι αποθηκευμένη, η εφαρμογή δουλεύει μόνο τοπικά.
+// Κάθε αίτημα κόβεται στα 15 δευτ., για να μην κολλάει με αδύναμο σήμα.
+function fetchWithTimeout(url, opts = {}) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+  return fetch(url, { ...opts, signal: ctl.signal }).finally(() => clearTimeout(t));
+}
+const db = window.supabase ? supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { global: { fetch: fetchWithTimeout } }) : null;
  
-let folders = [];          // {id, parent_id, name, created_at}
-let notes = [];            // {id, folder_id, title, body, created_at, updated_at}
+// ---------- Τοπική αποθήκευση (λειτουργία χωρίς ίντερνετ) ----------
+// cache: τελευταίο αντίγραφο φακέλων/σημειώσεων στο κινητό, για να ανοίγει χωρίς ίντερνετ.
+// outbox: αλλαγές που δεν έχουν σταλεί ακόμα στο Supabase, με τη σειρά που έγιναν.
+const cached = JSON.parse(localStorage.getItem('cache_v2') || 'null');
+let folders = cached ? cached.folders : [];   // {id, parent_id, name, created_at}
+let notes = cached ? cached.notes : [];       // {id, folder_id, title, body, created_at, updated_at}
+let outbox = JSON.parse(localStorage.getItem('outbox') || '[]'); // {t: πίνακας, op, id, data}
 let currentId = localStorage.getItem('currentFolder');
 let expanded = new Set(JSON.parse(localStorage.getItem('expanded') || '[]'));
-const pending = new Map(); // id σημείωσης -> χρονόμετρο αποθήκευσης
 let inflight = 0;          // αιτήματα προς Supabase που δεν έχουν τελειώσει
+let online = navigator.onLine;
 let lastJSON = '';
+let loadedOnce = !!cached;
  
 function setStatus(t) { document.getElementById('status').textContent = t; }
-function busy() { return pending.size > 0 || inflight > 0; }
+function busy() { return outbox.length > 0 || inflight > 0; }
 function uuid() { return crypto.randomUUID(); }
+function saveLocal() {
+  try {
+    localStorage.setItem('cache_v2', JSON.stringify({ folders, notes }));
+    localStorage.setItem('outbox', JSON.stringify(outbox));
+  } catch (e) { console.error(e); setStatus('Γέμισε η μνήμη του κινητού'); }
+}
+function updateStatus() {
+  const n = outbox.length;
+  if (!online) setStatus(n ? '📴 ' + n + (n === 1 ? ' αλλαγή' : ' αλλαγές') + ' σε αναμονή' : '📴 Χωρίς ίντερνετ');
+  else if (n || inflight) setStatus('Αποθήκευση...');
+  else setStatus('Αποθηκευμένο');
+}
+ 
+// Βάζει μια αλλαγή στην ουρά. Συνεχόμενες αλλαγές στην ίδια σημείωση γίνονται μία.
+// Ό,τι έχει ήδη σταλεί (sent) δεν το αγγίζουμε.
+function queue(t, op, id, data) {
+  const mine = outbox.filter(o => o.id === id && !o.sent);
+  if (op === 'update') {
+    const prev = mine[mine.length - 1];
+    if (prev && (prev.op === 'insert' || prev.op === 'update')) Object.assign(prev.data, data);
+    else outbox.push({ t, op, id, data });
+  } else if (op === 'delete') {
+    const neverSent = mine.some(o => o.op === 'insert') && !outbox.some(o => o.id === id && o.sent);
+    outbox = outbox.filter(o => o.id !== id || o.sent);
+    if (!neverSent) outbox.push({ t, op, id });
+  } else outbox.push({ t, op, id, data });
+  saveLocal(); updateStatus(); scheduleFlush();
+}
+// Πέτα από την ουρά ό,τι δεν έχει σταλεί για αυτά τα id (π.χ. σημειώσεις φακέλου που σβήστηκε)
+function dropQueued(ids) { outbox = outbox.filter(o => o.sent || !ids.has(o.id)); }
+ 
+let flushTimer = null, flushing = false;
+function scheduleFlush(ms = 600) { clearTimeout(flushTimer); flushTimer = setTimeout(flush, ms); }
+ 
+// Στέλνει την ουρά στο Supabase, μία αλλαγή τη φορά. Αν κοπεί το ίντερνετ, σταματά και ξαναδοκιμάζει αργότερα.
+async function flush() {
+  clearTimeout(flushTimer);
+  if (!db || flushing || !outbox.length) return;
+  flushing = true;
+  try {
+    while (outbox.length) {
+      const o = outbox[0];
+      o.sent = true; inflight++; updateStatus();
+      const q = db.from(o.t);
+      const { error, status } = await (
+        o.op === 'insert' || o.op === 'upsert' ? q.upsert(o.data) :
+        o.op === 'update' ? q.update(o.data).eq('id', o.id) :
+        q.delete().eq('id', o.id));
+      inflight--;
+      if (error && (!status || status >= 500 || [401, 403, 408, 429].includes(status))) {
+        delete o.sent; online = false; saveLocal(); updateStatus();
+        scheduleFlush(20000); return;      // δίκτυο ή διακομιστής: ξαναδοκιμάζουμε σε 20 δευτ.
+      }
+      if (error) console.error('Απορρίφθηκε αλλαγή', o, error); // π.χ. ο φάκελος σβήστηκε από άλλη συσκευή
+      online = true;
+      outbox = outbox.filter(x => x !== o);
+      saveLocal();
+    }
+    lastJSON = '';
+  } finally { flushing = false; updateStatus(); }
+}
+function isNetErr(e, status) { return !status || /fetch|network|abort|load failed/i.test(e.message || ''); }
  
 // ---------- Βοηθητικά δέντρου ----------
 const byName = (a, b) => a.name.localeCompare(b.name, 'el', { numeric: true });
@@ -141,24 +215,37 @@ function setCurrent(id) {
 function saveExpanded() { localStorage.setItem('expanded', JSON.stringify([...expanded])); }
  
 // ---------- Φόρτωση ----------
+let loading = false;
 async function load() {
-  // Μην φέρνεις νέα δεδομένα αν περιμένει αποθήκευση, για να μη χαθεί ό,τι γράφεις
-  if (busy()) return;
-  setStatus('Φόρτωση...');
-  const [fr, nr] = await Promise.all([
-    db.from('folders').select('*').order('created_at'),
-    db.from('notes').select('*').order('created_at')
-  ]);
-  if (fr.error || nr.error) {
-    const e = fr.error || nr.error;
-    setStatus(/does not exist|schema cache/i.test(e.message) ? 'Λείπουν οι πίνακες (τρέξε το SQL)' : 'Σφάλμα σύνδεσης');
-    render(); return;
-  }
-  if (busy()) return; // άρχισες να γράφεις όσο φόρτωνε
-  const json = JSON.stringify([fr.data, nr.data]);
-  if (json !== lastJSON) { folders = fr.data; notes = nr.data; lastJSON = json; render(); }
-  setStatus('Αποθηκευμένο');
+  if (!db) { online = false; updateStatus(); return; }
+  if (loading) return;
+  loading = true;
+  try {
+    // Πρώτα στείλε ό,τι γράφτηκε χωρίς ίντερνετ. Αν μένει κάτι στην ουρά, μη φέρεις
+    // δεδομένα από το Supabase, για να μη σβηστούν οι αλλαγές σου από την οθόνη.
+    await flush();
+    if (busy()) { updateStatus(); return; }
+    if (online) setStatus('Φόρτωση...');
+    const [fr, nr] = await Promise.all([
+      db.from('folders').select('*').order('created_at'),
+      db.from('notes').select('*').order('created_at')
+    ]);
+    if (fr.error || nr.error) {
+      const e = fr.error || nr.error, st = fr.error ? fr.status : nr.status;
+      if (isNetErr(e, st)) { online = false; updateStatus(); }
+      else setStatus(/does not exist|schema cache/i.test(e.message) ? 'Λείπουν οι πίνακες (τρέξε το SQL)' : 'Σφάλμα σύνδεσης');
+      return;
+    }
+    online = true;
+    if (busy()) return; // άρχισες να γράφεις όσο φόρτωνε
+    const json = JSON.stringify([fr.data, nr.data]);
+    if (json !== lastJSON) { folders = fr.data; notes = nr.data; lastJSON = json; loadedOnce = true; saveLocal(); render(); }
+    updateStatus();
+  } finally { loading = false; }
 }
+ 
+window.addEventListener('online', () => { online = true; load(); });
+window.addEventListener('offline', () => { online = false; updateStatus(); });
  
 // Ξαναφόρτωση κάθε φορά που ανοίγεις την εφαρμογή ή γυρνάς σε αυτήν
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
@@ -200,23 +287,10 @@ setInterval(() => {
 }, 30000);
  
 // ---------- Αποθήκευση ----------
-async function run(promise) {
-  inflight++; setStatus('Αποθήκευση...');
-  const { error } = await promise;
-  inflight--;
-  if (error) { setStatus('Σφάλμα αποθήκευσης'); console.error(error); return false; }
-  if (!busy()) { lastJSON = ''; setStatus('Αποθηκευμένο'); }
-  return true;
-}
- 
+// Κάθε αλλαγή γράφεται αμέσως στο κινητό και μπαίνει στην ουρά για το Supabase.
 function saveNote(n) {
-  setStatus('Αποθήκευση...');
-  clearTimeout(pending.get(n.id));
-  pending.set(n.id, setTimeout(() => {
-    pending.delete(n.id);
-    n.updated_at = new Date().toISOString();
-    run(db.from('notes').update({ title: n.title, body: n.body, folder_id: n.folder_id, updated_at: n.updated_at }).eq('id', n.id));
-  }, 600));
+  n.updated_at = new Date().toISOString();
+  queue('notes', 'update', n.id, { title: n.title, body: n.body, folder_id: n.folder_id, updated_at: n.updated_at });
 }
  
 // ---------- Εμφάνιση ----------
@@ -250,7 +324,7 @@ function render() {
   const has = !!currentId;
   document.getElementById('title').textContent = has ? path(currentId).join(' › ') : 'Σημειώσεις';
   document.getElementById('folderBar').style.display = has ? '' : 'none';
-  document.getElementById('empty').style.display = has || busy() ? 'none' : '';
+  document.getElementById('empty').style.display = has || busy() || !loadedOnce ? 'none' : '';
  
   document.getElementById('backBtn').disabled = !navHistory.some(id => folder(id) && id !== currentId);
   const tree = document.getElementById('tree');
@@ -304,14 +378,13 @@ async function addNote() {
   notes.push(n); render();
   const inputs = document.querySelectorAll('#notes input.ttl');
   if (inputs.length) inputs[inputs.length - 1].focus();
-  await run(db.from('notes').insert(n));
+  queue('notes', 'insert', n.id, { ...n });
 }
  
 async function deleteNote(n) {
   if (!confirm('Διαγραφή της σημείωσης «' + (n.title || n.body.slice(0, 30)) + '»;')) return;
-  clearTimeout(pending.get(n.id)); pending.delete(n.id);
   notes = notes.filter(x => x !== n); render();
-  await run(db.from('notes').delete().eq('id', n.id));
+  queue('notes', 'delete', n.id);
 }
  
 async function addFolder(parentId) {
@@ -323,7 +396,7 @@ async function addFolder(parentId) {
   setCurrent(f.id);
   document.getElementById('menu').classList.remove('open');
   render();
-  await run(db.from('folders').insert(f));
+  queue('folders', 'insert', f.id, { ...f });
 }
  
 async function renameFolder(id) {
@@ -331,7 +404,7 @@ async function renameFolder(id) {
   const name = (prompt('Νέο όνομα:', f.name) || '').trim();
   if (!name || name === f.name) return;
   f.name = name; render();
-  await run(db.from('folders').update({ name }).eq('id', f.id));
+  queue('folders', 'update', f.id, { name });
 }
  
 async function deleteFolder(id) {
@@ -342,11 +415,13 @@ async function deleteFolder(id) {
     (ids.length > 1 ? ', ' + (ids.length - 1) + ' υποφακέλων' : '') +
     (nn ? ' και ' + nn + ' σημειώσεων' : '') + ';\nΔεν αναιρείται.';
   if (!confirm(msg)) return;
+  const gone = new Set([...ids.filter(x => x !== f.id), ...notes.filter(n => ids.includes(n.folder_id)).map(n => n.id)]);
   folders = folders.filter(x => !ids.includes(x.id));
   notes = notes.filter(n => !ids.includes(n.folder_id));
   if (ids.includes(currentId)) setCurrent(f.parent_id || null);
+  dropQueued(gone);
   render();
-  await run(db.from('folders').delete().eq('id', f.id)); // οι υποφάκελοι και οι σημειώσεις σβήνονται μαζί (on delete cascade)
+  queue('folders', 'delete', f.id); // οι υποφάκελοι και οι σημειώσεις σβήνονται μαζί (on delete cascade)
 }
  
 // ---------- Μενού (παρατεταμένο πάτημα / δεξί κλικ) ----------
@@ -535,15 +610,23 @@ function importData(e) {
       });
     } else { alert('Άγνωστη μορφή αρχείου.'); return; }
     if (!confirm('Θα προστεθούν/ενημερωθούν ' + fs.length + ' φάκελοι και ' + nsx.length + ' σημειώσεις. Συνέχεια;')) return;
-    if (fs.length && !(await run(db.from('folders').upsert(fs)))) return;
-    if (nsx.length && !(await run(db.from('notes').upsert(nsx)))) return;
+    const merge = (arr, items) => items.forEach(x => { const i = arr.findIndex(y => y.id === x.id); i < 0 ? arr.push(x) : arr[i] = x; });
+    merge(folders, fs); merge(notes, nsx);
+    if (fs.length) queue('folders', 'upsert', null, fs);
+    if (nsx.length) queue('notes', 'upsert', null, nsx);
     e.target.value = '';
+    render();
     await load();
   };
   r.readAsText(e.target.files[0]);
 }
  
+// Πρώτα δείξε ό,τι είναι αποθηκευμένο στο κινητό, μετά συγχρόνισε
+render(); updateStatus();
 load();
+ 
+// Service worker: κρατά την ίδια την εφαρμογή στο κινητό, ώστε να ανοίγει και χωρίς ίντερνετ
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
 </script>
 </body>
 </html>
