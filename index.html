@@ -17,6 +17,8 @@
   #status { margin-left: auto; font-size: 13px; font-weight: 400; white-space: nowrap; }
   #menu { position: fixed; top: 0; left: -290px; width: 290px; height: 100%; background: white; padding: 20px 10px; transition: left .25s; box-shadow: 2px 0 8px rgba(0,0,0,.2); z-index: 10; overflow-y: auto; }
   #menu.open { left: 0; }
+  #menuShade { display: none; position: fixed; inset: 0; z-index: 9; cursor: pointer; }
+  #menu.open + #menuShade { display: block; }
   #menu h3 { margin: 0 0 12px 6px; }
   .row { display: flex; align-items: center; border-radius: 8px; margin-bottom: 4px; background: #eef1ff; }
   .row.active { background: #3b5bdb; color: white; }
@@ -27,24 +29,26 @@
   #content { padding: 14px; }
   #folderBar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
   #folderBar button { padding: 8px 10px; border-radius: 8px; border: 1px solid #3b5bdb; background: white; color: #3b5bdb; font-size: 14px; }
+  #folderBar button { font-size: 18px; padding: 4px 12px; min-width: 42px; }
+  #folderBar #backBtn:disabled { opacity: .35; }
   #folderBar button.danger { border-color: #c92a2a; color: #c92a2a; }
-  #subs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-  #subs div { background: white; border-radius: 10px; padding: 10px 12px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .sub { display: flex; align-items: center; gap: 10px; background: white; border-radius: 10px; padding: 14px 12px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.1); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .sub .nm { flex: 1; font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub .ct { font-size: 13px; color: #888; }
+  #subs:not(:empty) { margin-bottom: 14px; }
   .note { background: white; border-radius: 10px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
   .note input.ttl { width: 100%; border: none; font-size: 17px; font-weight: 600; font-family: inherit; padding: 0 0 6px; background: transparent; }
   .note textarea { width: 100%; border: none; resize: none; font-size: 16px; font-family: inherit; min-height: 70px; background: transparent; }
   .note input:focus, .note textarea:focus { outline: none; }
   .note .bar { display: flex; align-items: center; gap: 8px; }
-  .note select { margin-left: auto; max-width: 55%; font-size: 13px; padding: 4px; border-radius: 6px; border: 1px solid #ccd; background: white; }
   .del { color: #c92a2a; background: none; border: none; font-size: 14px; padding: 4px 0; }
-  #newNote { width: 100%; padding: 14px; background: #3b5bdb; color: white; border: none; border-radius: 10px; font-size: 16px; }
   #empty { color: #666; text-align: center; padding: 30px 10px; }
   .tools { display: flex; gap: 8px; margin-top: 14px; }
   .tools button { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #3b5bdb; background: white; color: #3b5bdb; }
-  .row, #subs div, .note { -webkit-touch-callout: none; }
-  .row, #subs div { -webkit-user-select: none; user-select: none; }
+  .row, .note { -webkit-touch-callout: none; }
+  .row { -webkit-user-select: none; user-select: none; }
   .note .more { background: none; border: none; font-size: 20px; color: #666; padding: 0 4px; }
-  #ctx { position: fixed; display: none; z-index: 30; background: white; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25); min-width: 200px; overflow: hidden; }
+  #ctx { position: fixed; display: none; z-index: 30; background: white; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25); min-width: 200px; max-height: 80vh; overflow-y: auto; }
   #ctx .hd { padding: 10px 14px; font-size: 13px; color: #666; border-bottom: 1px solid #eee; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
   #ctx button { display: block; width: 100%; text-align: left; padding: 13px 14px; border: none; background: none; font-size: 16px; border-bottom: 1px solid #f0f0f0; color: #222; }
   #ctx button:last-child { border-bottom: none; }
@@ -63,15 +67,16 @@
   <div id="tree"></div>
   <button class="add" onclick="addFolder(null)">+ Νέος φάκελος</button>
 </div>
+<div id="menuShade" onclick="toggleMenu()"></div>
  
 <div id="content">
   <div id="folderBar">
-    <button onclick="addFolder(currentId)">+ Υποφάκελος</button>
-    <button onclick="openFolderMenu(currentId, event)">⋯ Επιλογές φακέλου</button>
+    <button id="backBtn" onclick="goBack()" title="Πίσω">←</button>
+    <button onclick="openAddMenu(event)" title="Νέο">+</button>
+    <button onclick="openFolderMenu(currentId, event, true)" title="Επιλογές φακέλου">⋯</button>
   </div>
   <div id="subs"></div>
-  <button id="newNote" onclick="addNote()">+ Νέα σημείωση</button>
-  <div id="notes" style="margin-top:14px"></div>
+  <div id="notes"></div>
   <div id="empty" style="display:none">Δεν υπάρχει κανένας φάκελος ακόμα.<br><br><button class="add" onclick="addFolder(null)">+ Νέος φάκελος</button></div>
   <div class="tools">
     <button onclick="exportData()">Αντίγραφο ασφαλείας</button>
@@ -112,7 +117,21 @@ function descendants(id) {
   for (let i = 0; i < out.length; i++) folders.forEach(f => { if (f.parent_id === out[i]) out.push(f.id); });
   return out;
 }
+// Ιστορικό πλοήγησης: το ← γυρνά στον φάκελο που είχες ανοιχτό αμέσως πριν
+const navHistory = [];
+function goBack() {
+  while (navHistory.length) {
+    const id = navHistory.pop();
+    if (folder(id) && id !== currentId) {
+      currentId = id; localStorage.setItem('currentFolder', id);
+      let f = folder(id); while (f && f.parent_id) { expanded.add(f.parent_id); f = folder(f.parent_id); }
+      saveExpanded(); render(); return;
+    }
+  }
+  render();
+}
 function setCurrent(id) {
+  if (currentId && id !== currentId) { navHistory.push(currentId); if (navHistory.length > 50) navHistory.shift(); }
   currentId = id;
   localStorage.setItem('currentFolder', id || '');
   // άνοιξε τους γονείς ώστε να φαίνεται στο δέντρο
@@ -226,48 +245,32 @@ function renderTree(pid, depth, el) {
   });
 }
  
-function folderOptions(sel, selected) {
-  const walk = (pid, depth) => children(pid).forEach(f => {
-    const o = document.createElement('option');
-    o.value = f.id; o.textContent = '\u00a0\u00a0'.repeat(depth) + f.name;
-    if (f.id === selected) o.selected = true;
-    sel.appendChild(o); walk(f.id, depth + 1);
-  });
-  walk(null, 0);
-}
- 
 function render() {
   if (!folder(currentId)) { const first = children(null)[0]; currentId = first ? first.id : null; }
   const has = !!currentId;
   document.getElementById('title').textContent = has ? path(currentId).join(' › ') : 'Σημειώσεις';
   document.getElementById('folderBar').style.display = has ? '' : 'none';
-  document.getElementById('newNote').style.display = has ? '' : 'none';
   document.getElementById('empty').style.display = has || busy() ? 'none' : '';
  
+  document.getElementById('backBtn').disabled = !navHistory.some(id => folder(id) && id !== currentId);
   const tree = document.getElementById('tree');
   tree.innerHTML = '';
   renderTree(null, 0, tree);
  
-  // Υποφάκελοι του τρέχοντος φακέλου, για γρήγορη πλοήγηση
+  // Υποφάκελοι του τρέχοντος φακέλου, πάνω από τις σημειώσεις
   const subs = document.getElementById('subs');
   subs.innerHTML = '';
-  if (has) {
-    const parent = folder(currentId).parent_id;
-    if (parent) {
-      const up = document.createElement('div');
-      up.textContent = '↑ ' + folder(parent).name;
-      up.onclick = () => { setCurrent(parent); render(); };
-      attachMenu(up, ev => openFolderMenu(parent, ev));
-      subs.appendChild(up);
-    }
-    children(currentId).forEach(f => {
-      const d = document.createElement('div');
-      d.textContent = '📁 ' + f.name;
-      d.onclick = () => { setCurrent(f.id); render(); };
-      attachMenu(d, ev => openFolderMenu(f.id, ev));
-      subs.appendChild(d);
-    });
-  }
+  if (has) children(currentId).forEach(f => {
+    const d = document.createElement('div');
+    d.className = 'sub';
+    const ic = document.createElement('span'); ic.textContent = '📁';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.name;
+    const ct = document.createElement('span'); ct.className = 'ct'; ct.textContent = countIn(f.id) + ' ›';
+    d.append(ic, nm, ct);
+    d.onclick = () => { setCurrent(f.id); render(); };
+    attachMenu(d, ev => openFolderMenu(f.id, ev));
+    subs.appendChild(d);
+  });
  
   const ns = document.getElementById('notes');
   ns.innerHTML = '';
@@ -285,14 +288,10 @@ function render() {
     const b = document.createElement('button');
     b.className = 'del'; b.textContent = 'Διαγραφή';
     b.onclick = () => deleteNote(n);
-    const mv = document.createElement('select');
-    mv.title = 'Μετακίνηση σε φάκελο';
-    folderOptions(mv, n.folder_id);
-    mv.onchange = () => { n.folder_id = mv.value; saveNote(n); render(); };
     const more = document.createElement('button');
     more.className = 'more'; more.textContent = '⋯'; more.title = 'Επιλογές';
     more.onclick = ev => openNoteMenu(n, ev);
-    bar.append(b, more, mv);
+    bar.append(b, more);
     box.append(ti, ta, bar);
     attachMenu(box, ev => openNoteMenu(n, ev), true);
     ns.appendChild(box);
@@ -409,14 +408,24 @@ document.getElementById('ctxShade').addEventListener('contextmenu', e => { e.pre
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hideMenu(); });
 window.addEventListener('scroll', hideMenu);
  
-function openFolderMenu(id, pos) {
+// barOnly: το κουμπί ⋯ του ανοιχτού φακέλου, χωρίς «Άνοιγμα» και «Νέος υποφάκελος»
+function openFolderMenu(id, pos, barOnly) {
   const f = folder(id); if (!f) return;
   showMenu('📁 ' + f.name, [
-    ['Άνοιγμα', () => { setCurrent(id); document.getElementById('menu').classList.remove('open'); render(); }],
-    ['Νέος υποφάκελος', () => addFolder(id)],
+    ...(barOnly ? [] : [
+      ['Άνοιγμα', () => { setCurrent(id); document.getElementById('menu').classList.remove('open'); render(); }],
+      ['Νέος υποφάκελος', () => addFolder(id)]
+    ]),
     ['Μετονομασία', () => renameFolder(id)],
     ['Κατέβασμα (.zip)', () => downloadFolder(id)],
     ['Διαγραφή', () => deleteFolder(id), true]
+  ], pos);
+}
+function openAddMenu(pos) {
+  if (!folder(currentId)) return;
+  showMenu('Νέο στο «' + folder(currentId).name + '»', [
+    ['📝 Νέα σημείωση', () => addNote()],
+    ['📁 Νέος υποφάκελος', () => addFolder(currentId)]
   ], pos);
 }
 function openNoteMenu(n, pos) {
