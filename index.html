@@ -75,6 +75,14 @@
     #ctx button { color: #e8e8ed; border-bottom-color: #2c2c2e; }
     #ptr { color: #7c95ff; }
   }
+  /* Σύρσιμο */
+  .dragging { opacity: .3; }
+  #ghost { position: fixed; z-index: 50; pointer-events: none; opacity: .9; transform: rotate(1.5deg) scale(1.02); box-shadow: 0 10px 30px rgba(0,0,0,.3); margin: 0; }
+  #dropLine { position: fixed; z-index: 49; height: 3px; border-radius: 2px; background: #3b5bdb; pointer-events: none; display: none; }
+  .dropInto { outline: 2px solid #3b5bdb; outline-offset: -2px; }
+  #upZone { display: none; position: fixed; top: 10px; left: 14px; right: 14px; z-index: 48; padding: 16px; border: 2px dashed #3b5bdb; border-radius: 10px; text-align: center; color: #3b5bdb; font-size: 15px; background: rgba(255,255,255,.95); box-shadow: 0 4px 16px rgba(0,0,0,.15); }
+  #upZone.show { display: block; }
+  @media (prefers-color-scheme: dark) { #dropLine { background: #7c95ff; } .dropInto { outline-color: #7c95ff; } #upZone { border-color: #7c95ff; color: #7c95ff; background: rgba(28,28,30,.95); } }
   #ptr { height: 0; overflow: hidden; text-align: center; color: #3b5bdb; font-size: 14px; line-height: 40px; transition: height .2s; }
 </style>
 </head>
@@ -96,6 +104,7 @@
     <button onclick="openAddMenu(event)" title="Νέο">+</button>
     <button onclick="openFolderMenu(currentId, event, true)" title="Επιλογές φακέλου">⋯</button>
   </div>
+  <div id="upZone" data-dnd="up"></div>
   <div id="subs"></div>
   <div id="notes"></div>
   <div id="empty" style="display:none">Δεν υπάρχει κανένας φάκελος ακόμα.<br><br><button class="add" onclick="addFolder(null)">+ Νέος φάκελος</button></div>
@@ -199,8 +208,20 @@ async function flush() {
 function isNetErr(e, status) { return !status || /fetch|network|abort|load failed/i.test(e.message || ''); }
  
 // ---------- Βοηθητικά δέντρου ----------
-const byName = (a, b) => a.name.localeCompare(b.name, 'el', { numeric: true });
+// Σειρά: ό,τι δεν έχει μετακινηθεί ποτέ (sort κενό) μπαίνει πρώτο, με την παλιά σειρά
+// (φάκελοι αλφαβητικά, σημειώσεις με τη σειρά που φτιάχτηκαν). Μετά όσα έχουν sort.
+const bySort = tie => (a, b) => {
+  const x = a.sort ?? null, y = b.sort ?? null;
+  if (x === null && y === null) return tie(a, b);
+  if (x === null) return -1; if (y === null) return 1;
+  return x - y || tie(a, b);
+};
+const byName = bySort((a, b) => a.name.localeCompare(b.name, 'el', { numeric: true }));
+const byCreated = bySort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
 function children(pid) { return folders.filter(f => (f.parent_id || null) === pid).sort(byName); }
+function notesIn(fid) { return notes.filter(n => n.folder_id === fid).sort(byCreated); }
+// Θέση για κάτι νέο στο τέλος της λίστας (κενό αν η λίστα δεν έχει ταξινομηθεί ποτέ με το χέρι)
+function endSort(list) { const s = list.map(x => x.sort).filter(v => v != null); return s.length ? Math.max(...s) + 1000 : null; }
 function folder(id) { return folders.find(f => f.id === id); }
 function path(id) {
   const out = []; let f = folder(id);
@@ -239,7 +260,7 @@ function saveExpanded() { localStorage.setItem('expanded', JSON.stringify([...ex
 let loading = false;
 async function load() {
   if (!db) { online = false; updateStatus(); return; }
-  if (loading) return;
+  if (loading || drag) return;
   loading = true;
   try {
     // Πρώτα στείλε ό,τι γράφτηκε χωρίς ίντερνετ. Αν μένει κάτι στην ουρά, μη φέρεις
@@ -335,7 +356,8 @@ function renderTree(pid, depth, el) {
     const c = document.createElement('span');
     c.className = 'count'; c.textContent = countIn(f.id);
     r.append(t, nm, c); el.appendChild(r);
-    attachMenu(r, ev => openFolderMenu(f.id, ev));
+    r.dataset.dnd = 'folder'; r.dataset.id = f.id;
+    attachMenu(r, ev => openFolderMenu(f.id, ev), false, { kind: 'folder', id: f.id });
     if (kids.length && expanded.has(f.id)) renderTree(f.id, depth + 1, el);
   });
 }
@@ -363,13 +385,14 @@ function render() {
     const ct = document.createElement('span'); ct.className = 'ct'; ct.textContent = countIn(f.id) + ' ›';
     d.append(ic, nm, ct);
     d.onclick = () => { setCurrent(f.id); render(); };
-    attachMenu(d, ev => openFolderMenu(f.id, ev));
+    d.dataset.dnd = 'folder'; d.dataset.id = f.id;
+    attachMenu(d, ev => openFolderMenu(f.id, ev), false, { kind: 'folder', id: f.id });
     subs.appendChild(d);
   });
  
   const ns = document.getElementById('notes');
   ns.innerHTML = '';
-  notes.filter(n => n.folder_id === currentId).forEach(n => {
+  notesIn(currentId).forEach(n => {
     const box = document.createElement('div');
     box.className = 'note';
     const ti = document.createElement('input');
@@ -388,14 +411,15 @@ function render() {
     more.onclick = ev => openNoteMenu(n, ev);
     bar.append(b, more);
     box.append(ti, ta, bar);
-    attachMenu(box, ev => openNoteMenu(n, ev), true);
+    box.dataset.dnd = 'note'; box.dataset.id = n.id;
+    attachMenu(box, ev => openNoteMenu(n, ev), true, { kind: 'note', id: n.id });
     ns.appendChild(box);
   });
 }
  
 // ---------- Ενέργειες ----------
 async function addNote() {
-  const n = { id: uuid(), folder_id: currentId, title: '', body: '', created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+  const n = { id: uuid(), folder_id: currentId, title: '', body: '', sort: endSort(notesIn(currentId)), created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
   notes.push(n); render();
   const inputs = document.querySelectorAll('#notes input.ttl');
   if (inputs.length) inputs[inputs.length - 1].focus();
@@ -411,7 +435,7 @@ async function deleteNote(n) {
 async function addFolder(parentId) {
   const name = (prompt(parentId ? 'Όνομα υποφακέλου στο «' + folder(parentId).name + '»;' : 'Όνομα φακέλου;') || '').trim();
   if (!name) return;
-  const f = { id: uuid(), parent_id: parentId || null, name, created_at: new Date().toISOString() };
+  const f = { id: uuid(), parent_id: parentId || null, name, sort: endSort(children(parentId || null)), created_at: new Date().toISOString() };
   folders.push(f);
   if (parentId) expanded.add(parentId);
   setCurrent(f.id);
@@ -449,19 +473,21 @@ async function deleteFolder(id) {
 let suppressClick = false;
 // Στο iPhone το δεξί κλικ δεν υπάρχει, οπότε μετράμε το παρατεταμένο πάτημα (0,5 δευτ.).
 // Μέσα σε κουτί κειμένου που γράφεις, αφήνουμε το κανονικό μενού του συστήματος (αντιγραφή, επικόλληση).
-function attachMenu(el, open, isNote) {
+function attachMenu(el, open, isNote, dragInfo) {
   const editing = e => isNote && e.target === document.activeElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
   el.addEventListener('contextmenu', e => {
-    if (editing(e)) return;
+    if (editing(e) || drag) return;
     e.preventDefault(); e.stopPropagation(); open({ x: e.clientX, y: e.clientY });
   });
-  let timer = null, sx = 0, sy = 0;
+  // iPhone: παρατεταμένο πάτημα = μενού. Αν μετά κουνήσεις το δάχτυλο χωρίς να το σηκώσεις = σύρσιμο.
+  let timer = null, sx = 0, sy = 0, armed = false;
   el.addEventListener('touchstart', e => {
+    armed = false;
     if (editing(e) || e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON') return;
     const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      timer = null; suppressClick = true;
+      timer = null; suppressClick = true; armed = !!dragInfo;
       if (navigator.vibrate) navigator.vibrate(15);
       if (document.activeElement) document.activeElement.blur();
       open({ x: sx, y: sy });
@@ -470,12 +496,113 @@ function attachMenu(el, open, isNote) {
   el.addEventListener('touchmove', e => {
     const t = e.touches[0];
     if (timer && (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10)) { clearTimeout(timer); timer = null; }
-  }, { passive: true });
-  el.addEventListener('touchend', e => {
+    if (armed && !drag && (Math.abs(t.clientX - sx) > 8 || Math.abs(t.clientY - sy) > 8)) { hideMenu(); startDrag(el, dragInfo, sx, sy); }
+    if (drag) { e.preventDefault(); moveDrag(t.clientX, t.clientY); }
+  }, { passive: false });
+  const endTouch = e => {
+    armed = false;
     if (timer) { clearTimeout(timer); timer = null; }
     else if (suppressClick) { e.preventDefault(); setTimeout(() => suppressClick = false, 400); }
-  });
+    if (drag) endDrag(e.type === 'touchend');
+  };
+  el.addEventListener('touchend', endTouch);
+  el.addEventListener('touchcancel', endTouch);
   el.addEventListener('click', e => { if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; } }, true);
+  // Mac: πάτα και σύρε (σε σημείωση: από το περιθώριο ή τη γραμμή κάτω, όχι μέσα στο κείμενο)
+  if (dragInfo) el.addEventListener('mousedown', e => {
+    if (e.button !== 0 || /INPUT|TEXTAREA|BUTTON|SELECT/.test(e.target.tagName)) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    const mm = ev => {
+      if (!drag && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { suppressClick = true; startDrag(el, dragInfo, x0, y0); }
+      if (drag) { ev.preventDefault(); moveDrag(ev.clientX, ev.clientY); }
+    };
+    const mu = () => {
+      removeEventListener('mousemove', mm); removeEventListener('mouseup', mu);
+      if (drag) { endDrag(true); setTimeout(() => suppressClick = false, 0); }
+    };
+    addEventListener('mousemove', mm); addEventListener('mouseup', mu);
+  });
+}
+ 
+// ---------- Σύρσιμο (drag & drop) ----------
+// Σημείωση πάνω σε σημείωση: αλλάζει σειρά. Πάνω σε φάκελο: μπαίνει μέσα.
+// Φάκελος πάνω σε φάκελο: πάνω/κάτω άκρη = σειρά, μέση = μέσα. Η ζώνη ⬆ = στον γονικό φάκελο.
+let drag = null; // {kind, id, el, ghost, dx, dy, target}
+function upTarget(kind) {
+  // Πού πάει κάτι αν το αφήσεις στη ζώνη ⬆: στον γονικό του τρέχοντος φακέλου
+  const cur = folder(currentId); if (!cur) return undefined;
+  if (kind === 'note') return cur.parent_id || undefined; // οι σημειώσεις θέλουν πάντα φάκελο
+  return cur.parent_id || null;                            // null = στη ρίζα
+}
+function startDrag(el, info, x, y) {
+  const r = el.getBoundingClientRect();
+  const ghost = el.cloneNode(true); ghost.id = 'ghost'; ghost.classList.remove('active');
+  ghost.style.width = r.width + 'px'; ghost.style.left = r.left + 'px'; ghost.style.top = r.top + 'px';
+  document.body.appendChild(ghost);
+  el.classList.add('dragging');
+  drag = { ...info, el, ghost, dx: x - r.left, dy: y - r.top, target: null };
+  const up = upTarget(info.kind), uz = document.getElementById('upZone');
+  if (up !== undefined && !document.getElementById('menu').classList.contains('open')) {
+    uz.textContent = '⬆ Μετακίνηση στο «' + (up ? folder(up).name : 'Αρχική (χωρίς φάκελο)') + '»';
+    uz.classList.add('show');
+  }
+  if (!document.getElementById('dropLine')) { const l = document.createElement('div'); l.id = 'dropLine'; document.body.appendChild(l); }
+}
+function clearMarks() {
+  document.querySelectorAll('.dropInto').forEach(e => e.classList.remove('dropInto'));
+  document.getElementById('dropLine').style.display = 'none';
+}
+function moveDrag(x, y) {
+  const d = drag;
+  d.ghost.style.left = (x - d.dx) + 'px'; d.ghost.style.top = (y - d.dy) + 'px';
+  // αυτόματο κύλισμα κοντά στις άκρες
+  const sideOpen = document.getElementById('menu').classList.contains('open');
+  const sc = sideOpen ? document.getElementById('menu') : null;
+  if (y < 60) sc ? sc.scrollBy(0, -12) : window.scrollBy(0, -12);
+  else if (y > innerHeight - 60) sc ? sc.scrollBy(0, 12) : window.scrollBy(0, 12);
+  clearMarks(); d.target = null;
+  let t = document.elementFromPoint(x, y); t = t && t.closest('[data-dnd]');
+  if (!t || t === d.el) return;
+  // στο ανοιχτό πλαϊνό μενού μετρούν μόνο οι γραμμές του δέντρου, αλλιώς μόνο η κύρια σελίδα
+  if (sideOpen !== !!t.closest('#menu')) return;
+  const r = t.getBoundingClientRect(), f = (y - r.top) / r.height, line = document.getElementById('dropLine');
+  const showLine = before => { line.style.display = 'block'; line.style.left = r.left + 'px'; line.style.width = r.width + 'px'; line.style.top = (before ? r.top - 5 : r.bottom + 2) + 'px'; };
+  const kind = t.dataset.dnd, id = t.dataset.id;
+  if (kind === 'up') { const up = upTarget(d.kind); if (up === undefined) return; t.classList.add('dropInto'); d.target = { mode: 'into', id: up }; return; }
+  if (d.kind === 'note') {
+    if (kind === 'note') { showLine(f < .5); d.target = { mode: f < .5 ? 'before' : 'after', id }; }
+    else if (kind === 'folder' && id !== notes.find(n => n.id === d.id).folder_id) { t.classList.add('dropInto'); d.target = { mode: 'into', id }; }
+    return;
+  }
+  if (kind !== 'folder' || descendants(d.id).includes(id)) return; // όχι μέσα στον εαυτό του
+  if (f < .25 || f > .75) { showLine(f < .25); d.target = { mode: f < .25 ? 'before' : 'after', id }; }
+  else if (folder(d.id).parent_id !== id) { t.classList.add('dropInto'); d.target = { mode: 'into', id }; }
+}
+function endDrag(drop) {
+  const d = drag; drag = null;
+  d.ghost.remove(); d.el.classList.remove('dragging'); clearMarks();
+  document.getElementById('upZone').classList.remove('show');
+  if (drop && d.target) applyDrop(d.kind, d.id, d.target);
+}
+// Βάζει το item στη νέα του λίστα, στη σωστή θέση, και ξαναμετρά τη σειρά (0, 1000, 2000, ...).
+// Στέλνει στο Supabase μόνο ό,τι άλλαξε.
+function applyDrop(kind, id, t) {
+  const isNote = kind === 'note', table = isNote ? 'notes' : 'folders', parentKey = isNote ? 'folder_id' : 'parent_id';
+  const item = isNote ? notes.find(n => n.id === id) : folder(id);
+  const ref = t.mode === 'into' ? null : (isNote ? notes.find(n => n.id === t.id) : folder(t.id));
+  const newParent = t.mode === 'into' ? t.id : (ref[parentKey] || null);
+  const list = (isNote ? notesIn(newParent) : children(newParent)).filter(x => x !== item);
+  if (t.mode === 'into') list.push(item);
+  else list.splice(list.indexOf(ref) + (t.mode === 'after' ? 1 : 0), 0, item);
+  const oldParent = item[parentKey] || null;
+  list.forEach((x, i) => {
+    const ch = {};
+    if (x.sort !== i * 1000) { x.sort = i * 1000; ch.sort = x.sort; }
+    if (x === item && oldParent !== newParent) { x[parentKey] = newParent; ch[parentKey] = newParent; }
+    if (Object.keys(ch).length) queue(table, 'update', x.id, ch);
+  });
+  if (!isNote && newParent) { expanded.add(newParent); saveExpanded(); }
+  saveLocal(); render();
 }
  
 function showMenu(header, items, pos) {
@@ -565,7 +692,7 @@ function downloadFolder(id) {
     const used = new Set();
     const unique = name => { let u = name, i = 2; while (used.has(u.toLowerCase())) u = name.replace(/(\.txt)?$/, ' (' + i++ + ')$1'); used.add(u.toLowerCase()); return u; };
     children(fid).forEach(c => { const d = unique(safeName(c.name)); files.push({ name: prefix + d + '/', data: new Uint8Array() }); walk(c.id, prefix + d + '/'); });
-    notes.filter(n => n.folder_id === fid).forEach(n => files.push({ name: prefix + unique(safeName(n.title || n.body.split('\n')[0]) + '.txt'), data: new TextEncoder().encode(noteText(n)) }));
+    notesIn(fid).forEach(n => files.push({ name: prefix + unique(safeName(n.title || n.body.split('\n')[0]) + '.txt'), data: new TextEncoder().encode(noteText(n)) }));
   };
   const root = safeName(folder(id).name);
   files.push({ name: root + '/', data: new Uint8Array() });
