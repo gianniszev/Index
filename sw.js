@@ -2,7 +2,7 @@
 // ώστε να ανοίγει και χωρίς ίντερνετ. Τα δεδομένα (σημειώσεις) ΔΕΝ περνούν από εδώ.
 // Αν αλλάξεις κάτι σε αυτό το αρχείο, άλλαξε και τον αριθμό έκδοσης.
 // Σβήνει μόνο τα δικά του παλιά αντίγραφα (simeioseis-*), όχι τις προεπισκοπήσεις αρχείων.
-const CACHE = 'simeioseis-v2';
+const CACHE = 'simeioseis-v3';
 const FILES = ['./', './index.html', './icon.jpg', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'];
  
 self.addEventListener('install', e => {
@@ -28,7 +28,9 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const key = req.mode === 'navigate' ? './' : req;
-    const net = fetch(req).then(res => {
+    // Η σελίδα ρωτάει πάντα το GitHub αν άλλαξε (όχι από την προσωρινή μνήμη του browser),
+    // ώστε μια νέα έκδοση να φαίνεται αμέσως
+    const net = (req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req)).then(res => {
       if (res && (res.ok || res.type === 'opaque') && !(req.mode === 'navigate' && res.redirected)) cache.put(key, res.clone());
       return res;
     });
