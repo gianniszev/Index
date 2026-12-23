@@ -2,7 +2,7 @@
 // ώστε να ανοίγει και χωρίς ίντερνετ. Τα δεδομένα (σημειώσεις) ΔΕΝ περνούν από εδώ.
 // Αν αλλάξεις κάτι σε αυτό το αρχείο, άλλαξε και τον αριθμό έκδοσης.
 // Σβήνει μόνο τα δικά του παλιά αντίγραφα (simeioseis-*), όχι τις προεπισκοπήσεις αρχείων.
-const CACHE = 'simeioseis-v3';
+const CACHE = 'simeioseis-v4';
 const FILES = ['./', './index.html', './icon.jpg', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'];
  
 self.addEventListener('install', e => {
@@ -22,6 +22,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   const url = new URL(req.url);
+  // Η εφαρμογή «Περιουσία» μένει σε υποφάκελο και δεν πρέπει να μπαίνει στο αντίγραφο των Σημειώσεων
+  if (url.origin === location.origin && url.pathname.includes('/ependyseis/')) return;
   if (req.method !== 'GET' || url.hostname.endsWith('supabase.co')) return;
   if (url.origin !== location.origin && url.hostname !== 'cdn.jsdelivr.net') return;
  
